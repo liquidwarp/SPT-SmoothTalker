@@ -18,6 +18,7 @@ namespace SmoothTalker
         public static ConfigEntry<float> KillDelay;
         public static ConfigEntry<EPhraseTrigger> PmcVoiceTrigger;
         public static ConfigEntry<EPhraseTrigger> ScavVoiceTrigger;
+        public static ConfigEntry<EPhraseTrigger> OtherKillVoiceTrigger;
 
         public static ConfigEntry<bool> ReloadEnabled;
         public static ConfigEntry<EPhraseTrigger> ReloadTrigger;
@@ -87,13 +88,19 @@ namespace SmoothTalker
 
             ConfigEntries.Add(PmcVoiceTrigger = config.Bind("2. Kills", "PMC Kill Voice", EPhraseTrigger.EnemyDown,
                 new ConfigDescription(
-                    "Voice line when killing a PMC (USEC/BEAR).",
+                    "Voice line when killing a PMC.",
                     null,
                     new global::ConfigurationManagerAttributes { IsAdvanced = false })));
 
             ConfigEntries.Add(ScavVoiceTrigger = config.Bind("2. Kills", "Scav Kill Voice", EPhraseTrigger.ScavDown,
                 new ConfigDescription(
                     "Voice line when killing a Scav.",
+                    null,
+                    new global::ConfigurationManagerAttributes { IsAdvanced = false })));
+
+            ConfigEntries.Add(OtherKillVoiceTrigger = config.Bind("2. Kills", "Other Kill Voice", EPhraseTrigger.GoodWork,
+                new ConfigDescription(
+                    "Voice line when killing anything else (Bosses, Guards, Custom bots, etc).",
                     null,
                     new global::ConfigurationManagerAttributes { IsAdvanced = false })));
 

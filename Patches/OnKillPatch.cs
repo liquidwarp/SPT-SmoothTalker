@@ -28,14 +28,40 @@ namespace SmoothTalker.Patches
                 return;
 
             WildSpawnType role = __instance.Profile.Info.Settings.Role;
-            bool useScavLine = role == WildSpawnType.assault || role == WildSpawnType.marksman;
-            string killType = useScavLine ? "Scav" : "PMC";
+            EPhraseTrigger trigger;
+            string killType;
+
+            if (IsScavRole(role))
+            {
+                killType = "Scav";
+                trigger = Settings.ScavVoiceTrigger.Value;
+            }
+            else if (IsPmcRole(role))
+            {
+                killType = "PMC";
+                trigger = Settings.PmcVoiceTrigger.Value;
+            }
+            else
+            {
+                killType = role.ToString();
+                trigger = Settings.OtherKillVoiceTrigger.Value;
+            }
 
             Plugin.LogSource.LogInfo(
-                $"[SmoothTalker] {killType} kill: {__instance.Profile.Nickname} — playing " +
-                (useScavLine ? Settings.ScavVoiceTrigger.Value : Settings.PmcVoiceTrigger.Value));
+                $"[SmoothTalker] {killType} kill: {__instance.Profile.Nickname} - playing {trigger}");
 
-            Helpers.TryPlayKillVoiceline(useScavLine);
+            Helpers.TryPlayKillVoiceline(trigger);
         }
+
+        private static bool IsScavRole(WildSpawnType role)
+            => role == WildSpawnType.assault
+               || role == WildSpawnType.marksman
+               || role == WildSpawnType.assaultGroup
+               || role == WildSpawnType.cursedAssault;
+
+        private static bool IsPmcRole(WildSpawnType role)
+            => role == WildSpawnType.pmcBEAR
+               || role == WildSpawnType.pmcUSEC
+               || role == WildSpawnType.pmcBot;
     }
 }

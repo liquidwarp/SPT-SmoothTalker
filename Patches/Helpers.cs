@@ -29,7 +29,7 @@ namespace SmoothTalker.Patches
             Plugin.LogSource?.LogInfo(msg);
         }
 
-        internal static void TryPlayKillVoiceline(bool isScavKill)
+        internal static void TryPlayKillVoiceline(EPhraseTrigger trigger)
         {
             if (!Settings.Enabled.Value)
                 return;
@@ -42,12 +42,12 @@ namespace SmoothTalker.Patches
 
             if (Settings.KillDelay.Value <= 0f)
             {
-                TryPlayKillVoicelineImmediate(isScavKill);
+                TryPlayKillVoicelineImmediate(trigger);
                 return;
             }
 
             _killVoicelinePending = true;
-            Plugin.Instance.StartCoroutine(DelayedKillVoicelineCoroutine(isScavKill));
+            Plugin.Instance.StartCoroutine(DelayedKillVoicelineCoroutine(trigger));
         }
 
         internal static void TryPlayVoiceline(Player player, EPhraseTrigger trigger, bool requireCombat = true)
@@ -88,7 +88,7 @@ namespace SmoothTalker.Patches
                 200);
         }
 
-        private static void TryPlayKillVoicelineImmediate(bool isScavKill)
+        private static void TryPlayKillVoicelineImmediate(EPhraseTrigger trigger)
         {
             if (!Singleton<GameWorld>.Instantiated)
                 return;
@@ -97,19 +97,15 @@ namespace SmoothTalker.Patches
             if (mainPlayer == null)
                 return;
 
-            EPhraseTrigger trigger = isScavKill
-                ? Settings.ScavVoiceTrigger.Value
-                : Settings.PmcVoiceTrigger.Value;
-
             TryPlayVoiceline(mainPlayer, trigger, requireCombat: true);
         }
 
-        private static IEnumerator DelayedKillVoicelineCoroutine(bool isScavKill)
+        private static IEnumerator DelayedKillVoicelineCoroutine(EPhraseTrigger trigger)
         {
             yield return new WaitForSeconds(Settings.KillDelay.Value);
 
             _killVoicelinePending = false;
-            TryPlayKillVoicelineImmediate(isScavKill);
+            TryPlayKillVoicelineImmediate(trigger);
         }
         public static Player GetControllerPlayer(Player.ItemHandsController controller)
         {
