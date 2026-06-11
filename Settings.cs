@@ -18,7 +18,6 @@ namespace SmoothTalker
         public static ConfigEntry<float> KillDelay;
         public static ConfigEntry<EPhraseTrigger> PmcVoiceTrigger;
         public static ConfigEntry<EPhraseTrigger> ScavVoiceTrigger;
-        public static ConfigEntry<EPhraseTrigger> OtherKillVoiceTrigger;
 
         public static ConfigEntry<bool> ReloadEnabled;
         public static ConfigEntry<EPhraseTrigger> ReloadTrigger;
@@ -30,6 +29,7 @@ namespace SmoothTalker
         public static ConfigEntry<EPhraseTrigger> GrenadeTrigger;
 
         public static ConfigEntry<bool> ShotAtEnabled;
+        public static ConfigEntry<float> maximumDistanceShotAtVoiceline;
         public static ConfigEntry<float> ShotAtCooldown;
         public static ConfigEntry<EPhraseTrigger> ShotAtTrigger;
 
@@ -88,19 +88,13 @@ namespace SmoothTalker
 
             ConfigEntries.Add(PmcVoiceTrigger = config.Bind("2. Kills", "PMC Kill Voice", EPhraseTrigger.EnemyDown,
                 new ConfigDescription(
-                    "Voice line when killing a PMC.",
+                    "Voice line when killing a PMC (USEC/BEAR).",
                     null,
                     new global::ConfigurationManagerAttributes { IsAdvanced = false })));
 
             ConfigEntries.Add(ScavVoiceTrigger = config.Bind("2. Kills", "Scav Kill Voice", EPhraseTrigger.ScavDown,
                 new ConfigDescription(
                     "Voice line when killing a Scav.",
-                    null,
-                    new global::ConfigurationManagerAttributes { IsAdvanced = false })));
-
-            ConfigEntries.Add(OtherKillVoiceTrigger = config.Bind("2. Kills", "Other Kill Voice", EPhraseTrigger.GoodWork,
-                new ConfigDescription(
-                    "Voice line when killing anything else (Bosses, Guards, Custom bots, etc).",
                     null,
                     new global::ConfigurationManagerAttributes { IsAdvanced = false })));
 
@@ -144,6 +138,12 @@ namespace SmoothTalker
                 new ConfigDescription(
                     "Play a voice line when a bullet passes close enough to trigger the vanilla flying-bullet vignette effect.",
                     null,
+                    new global::ConfigurationManagerAttributes { IsAdvanced = false })));
+
+            ConfigEntries.Add(maximumDistanceShotAtVoiceline = config.Bind("6. Shot At", "Max distance to the shot", 5f,
+                new ConfigDescription(
+                    "Voiceline only plays if the shot passes closer than this distance.",
+                    new AcceptableValueRange<float>(0f, 50f),
                     new global::ConfigurationManagerAttributes { IsAdvanced = false })));
 
             ConfigEntries.Add(ShotAtCooldown = config.Bind("6. Shot At", "Cooldown (seconds)", 20f,
