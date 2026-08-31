@@ -1,5 +1,6 @@
 using System.Reflection;
 using EFT;
+using EFT.Ballistics;
 using EFT.InventoryLogic;
 using HarmonyLib;
 using SPT.Reflection.Patching;
@@ -12,10 +13,10 @@ namespace SmoothTalker.Patches
         private static float _nextAllowedTime;
 
         protected override MethodBase GetTargetMethod()
-            => AccessTools.Method(typeof(FlyingBulletSoundPlayer), "method_1");
+            => AccessTools.Method(typeof(FlyingBulletSoundPlayer), "PlaySound");
 
         [PatchPostfix]
-        private static void Postfix(FlyingBulletSoundPlayer __instance, EftBulletClass shot, Vector3 forward, Vector3 normal)
+        private static void Postfix(FlyingBulletSoundPlayer __instance, Shot shot, Vector3 forward, Vector3 normal)
         { 
             if (!Settings.ShotAtEnabled.Value)
                 return;
@@ -26,7 +27,7 @@ namespace SmoothTalker.Patches
             if (Helpers.InCombat)
                 return;
 
-            Player player = AccessTools.FieldRefAccess<FlyingBulletSoundPlayer, Player>(__instance, "player_0");
+            Player player = AccessTools.FieldRefAccess<FlyingBulletSoundPlayer, Player>(__instance, "_player");
             if (!Helpers.IsLocalPlayer(player))
                 return;
 
@@ -55,10 +56,10 @@ namespace SmoothTalker.Patches
             _nextAllowedTime = Time.time + cooldown;
         }
 
-        private static bool IsFriendlyShot(EftBulletClass shot)
+        private static bool IsFriendlyShot(Shot shot)
             => shot != null && FikaDetection.IsHumanPlayer(shot.PlayerProfileID);
 
-        private static bool IsGrenadeFragment(EftBulletClass shot)
-            => shot != null && (shot.Ammo is ThrowWeapItemClass || shot.Weapon is ThrowWeapItemClass);
+        private static bool IsGrenadeFragment(Shot shot)
+            => shot != null && (shot.Ammo is ThrowWeap || shot.Weapon is ThrowWeap);
     }
 }
