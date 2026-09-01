@@ -5,7 +5,7 @@ using System;
 
 namespace SmoothTalker
 {
-    [BepInPlugin("com.fiodor.smoothtalker", "SmoothTalker", "1.2.2")]
+    [BepInPlugin("com.fiodor.smoothtalker", "SmoothTalker", "1.3.0")]
     public sealed class Plugin : BaseUnityPlugin
     {
         internal static Plugin Instance;
@@ -34,7 +34,7 @@ namespace SmoothTalker
                 new Patches.ServerEnemySpottedPatch().Enable();
             }
             
-            Logger.LogInfo("SmoothTalker v1.2.2 loaded.");
+            Logger.LogInfo("SmoothTalker v1.3.0 loaded.");
         }
 
 
