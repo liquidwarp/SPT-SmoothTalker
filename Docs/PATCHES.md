@@ -1,12 +1,14 @@
 # SmoothTalker patches
 
-[Plugin.cs](../Plugin.cs) registers six EFT hooks automatically through SPT's `PatchManager`. The four optional Fika hooks use `[IgnoreAutoPatch]` and are enabled only after their targets resolve. The reference client is SPT 5.0 BE `64eb88e` (EFT 1.3.5.1-48982). Fika signatures were checked against the `dev-5.0` source at `f34715a2`.
+[Plugin.cs](../Plugin.cs) registers eight EFT hooks automatically through SPT's `PatchManager`. The four optional Fika hooks use `[IgnoreAutoPatch]` and are enabled only after their targets resolve. The reference client is SPT 5.0 BE `64eb88e` (EFT 1.3.5.1-48982). Fika signatures were checked against the `dev-5.0` source at `f34715a2`.
 
 ## EFT
 
 | Target | Why this hook |
 | --- | --- |
 | [`Player.FirearmController.InitiateShot` prefix](../Patches/ShotFiredPatch.cs) | Starts the combat window before projectile processing, once per shot even for buckshot. Both `Shot` and `LauncherShot` call this helper directly. |
+| [`Player.FirearmController.LaunchRocketShot` prefix](../Patches/ShotFiredPatch.cs) | `RocketLauncherFire.OnFireEvent` calls this method at RVA `0x7BE9F4`, bypassing `InitiateShot`. Rockets start the same combat window as gunfire. |
+| [`Player.FirearmController.LaunchFlareGunShot` prefix](../Patches/ShotFiredPatch.cs) | Flare guns and single-use flares share this method. `FlareGunFire` and `OneOffGunFire` call it at RVAs `0x7986C1` and `0x7A7EEE` respectively. Both start the combat window. |
 | [`BaseStatisticsManager.OnEnemyKill` postfix](../Patches/OnKillPatch.cs) | EFT has already checked the aggressor and rejected duplicate reports. Both local and Fika statistics managers inherit this method. The manager identifies the killer and the argument supplies the victim's role. |
 | [`Player.FirearmController.BaseReloadOperation.Start(Callback)` postfix](../Patches/ReloadPatch.cs) | Runs once when a reload starts. Normal and quick magazine changes, internal magazines, cylinders and single/multi-barrel reloads share this path. The controller's `ReloadMag` can return early and Fika overrides it. |
 | [`Player.FirearmController.DryShot` postfix](../Patches/DryShotPatch.cs) | Empty chambers, revolvers and underbarrel dry fire reach this method. Ignore weapon malfunctions. Fika calls the base method. |
@@ -17,10 +19,11 @@
 
 [Voicelines](../Voicelines.cs) connects the living main player to [VoicePlayback](../VoicePlayback.cs). It supplies Unity's clock and EFT's speaker and checks player identity and health at playback. Unity equality keeps the same state for different managed wrappers of a single player. World disposal clears the local reference. A replacement player starts with fresh cooldowns and ping history.
 
+- Shots fired while the master toggle is off do not start or extend the combat window.
 - Combat Only applies to reloads, dry fire and credited kills. Kill Delay can exceed Combat Timeout. One delayed call can wait at a time. Playback checks the player again, including whether the same player is still alive.
 - The shared cooldown starts when EFT accepts a line. An unavailable voice bank, a busy speaker or a trigger set to `None` does not spend it.
 - Shot At only runs outside combat. Each eligible near miss restarts its separate quiet period, even during cooldown.
-- The existing role mapping includes `pmcBot` with the two PMC roles. Unrecognized roles use Other Kill Voice.
+- PMC Kill Voice covers USEC, BEAR and Raiders (`pmcBot`). Unrecognized roles use Other Kill Voice.
 
 ## Fika
 
@@ -36,7 +39,7 @@
 
 ## Verification
 
-Run `./build.ps1 -Test` with the desired `-SPTPath`. [NUnit](../Tests/VoicelineTests.cs) drives the production playback methods and delayed-kill coroutine with a controlled clock and a simulated speaker. The [compatibility tests](../Tests/ClientCompatibilityTests.cs) resolve all six targets against the installed wrappers, check for native method pointer fields and verify the hook arguments. They also check optional registration and validate Fika when `Fika.Core.dll` is installed. These tests run without launching Unity or installing the plugin.
+Run `./build.ps1 -Test` with the desired `-SPTPath`. [NUnit](../Tests/VoicelineTests.cs) drives the production playback methods and delayed-kill coroutine with a controlled clock and a simulated speaker. The [compatibility tests](../Tests/ClientCompatibilityTests.cs) resolve all eight EFT targets against the installed wrappers, check for native method pointer fields and verify the hook arguments. They also check optional registration and validate Fika when `Fika.Core.dll` is installed. These tests run without launching Unity or installing the plugin.
 
 In a raid, verify these cases with the shared cooldown at zero so it cannot hide duplicate calls.
 
@@ -45,3 +48,5 @@ In a raid, verify these cases with the shared cooldown at zero so it cannot hide
 3. With a Fika host and a joining client, mark a bot and a teammate. Confirm a marker inside its radius and repeat after expiry. A successful confirmation should produce one line and no new marker. Disable the mod or select `None` and verify the marker goes through.
 4. Outside combat, check for one Shot At call on a nearby miss. Self shots, body hits, grenade fragments and shots from teammates should stay silent.
 5. Check that the other client hears the line. Extract and start another raid to verify fresh cooldowns and marker history.
+6. Enable Combat Only and set Combat Timeout to 15 seconds. Start each case outside combat. Score a rocket kill within the timeout and expect one kill line. Fire a flare gun and reload within the timeout, then repeat with a single-use flare and reload a different weapon. Expect one reload line in each case.
+7. Outside combat, disable the mod, fire a shot, then re-enable and reload within the timeout. Expect silence.

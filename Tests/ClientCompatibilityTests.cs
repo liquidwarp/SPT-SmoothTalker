@@ -24,6 +24,8 @@ public sealed class ClientCompatibilityTests
     private static readonly (Type Patch, Type Owner, string Method, Type Hook)[] GameHooks =
     [
         (typeof(ShotFiredPatch), typeof(Firearm), nameof(Firearm.InitiateShot), Prefix),
+        (typeof(RocketShotPatch), typeof(Firearm), nameof(Firearm.LaunchRocketShot), Prefix),
+        (typeof(FlareShotPatch), typeof(Firearm), nameof(Firearm.LaunchFlareGunShot), Prefix),
         (typeof(OnKillPatch), typeof(BaseStatisticsManager), nameof(BaseStatisticsManager.OnEnemyKill), Postfix),
         (typeof(ReloadPatch), typeof(Reload), nameof(Reload.Start), Postfix),
         (typeof(DryShotPatch), typeof(Firearm), nameof(Firearm.DryShot), Postfix),

@@ -14,7 +14,8 @@ internal sealed class DryShotPatch : ModulePatch
     [PatchPostfix]
     private static void Postfix(Player.FirearmController __instance)
     {
-        if (Settings.OutOfAmmoEnabled.Value && __instance.Item?.MalfState.State == Weapon.EMalfunctionState.None)
+        if (Settings.Enabled.Value && Settings.OutOfAmmoEnabled.Value
+            && __instance.Item?.MalfState.State == Weapon.EMalfunctionState.None)
             Voicelines.For(__instance._player)?.TryPlayCombatLine(Settings.OutOfAmmoTrigger.Value);
     }
 }

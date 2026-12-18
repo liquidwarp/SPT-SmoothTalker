@@ -1,4 +1,5 @@
 using System.Numerics;
+using System.Reflection;
 using BepInEx.Configuration;
 using EFT;
 using NUnit.Framework;
@@ -39,6 +40,22 @@ public sealed class VoicelineTests
         Settings.CombatOnly.Value = false;
         _now = 5;
         Assert.That(_voice.TryPlayCombatLine(EPhraseTrigger.OnWeaponReload), Is.True);
+    }
+
+    [TestCase(typeof(ShotFiredPatch), "Prefix")]
+    [TestCase(typeof(RocketShotPatch), "Prefix")]
+    [TestCase(typeof(FlareShotPatch), "Prefix")]
+    [TestCase(typeof(ReloadPatch), "Postfix")]
+    [TestCase(typeof(DryShotPatch), "Postfix")]
+    [TestCase(typeof(OnKillPatch), "Postfix")]
+    public void DisabledHooksReturnBeforeReadingTheGameInstance(Type patch, string method)
+    {
+        Settings.OutOfAmmoEnabled.Value = true;
+        Settings.Enabled.Value = false;
+
+        // A null instance makes any access to the native controller or player fail offline.
+        var hook = patch.GetMethod(method, BindingFlags.Static | BindingFlags.NonPublic);
+        Assert.DoesNotThrow(() => hook.Invoke(null, new object[hook.GetParameters().Length]));
     }
 
     [Test]
@@ -92,6 +109,15 @@ public sealed class VoicelineTests
     [Test]
     public void DisablingWhileWaitingDropsTheCallAndReleasesThePendingSlot()
     {
+        _voice = new VoicePlayback(() =>
+        {
+            Assert.That(Settings.Enabled.Value, Is.True, "Disabled playback should skip the Unity clock.");
+            return _now;
+        }, trigger =>
+        {
+            _spoken.Add(trigger);
+            return true;
+        }, seconds => seconds);
         Settings.KillDelay.Value = 1;
         _voice.MarkShotFired();
         var pending = _voice.Kill(EPhraseTrigger.EnemyDown);
@@ -136,6 +162,15 @@ public sealed class VoicelineTests
         Assert.That(voice.TryPlay(EPhraseTrigger.OnWeaponReload), Is.False);
         Assert.That(voice.TryConfirmPing(), Is.False);
         Assert.That(voice.TryPlay(EPhraseTrigger.OnGrenade), Is.True);
+    }
+
+    [Test]
+    public void DisabledConfirmationLeavesFikaInControl()
+    {
+        var lastPing = DateTime.MinValue;
+        Settings.PingSuppressionTrigger.Value = EPhraseTrigger.None;
+        Assert.That(FikaPing.BeforeSend(null, ref lastPing), Is.True);
+        Assert.That(lastPing, Is.EqualTo(DateTime.MinValue));
     }
 
     [Test]

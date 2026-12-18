@@ -61,7 +61,8 @@ internal sealed class VoicePlayback(Func<float> clock, Func<EPhraseTrigger, bool
     {
         yield return wait(delay);
         _killPending = false;
-        TryPlay(trigger);
+        if (Settings.Enabled.Value)
+            TryPlay(trigger);
     }
 
     internal void ShotAt(int shooterId)

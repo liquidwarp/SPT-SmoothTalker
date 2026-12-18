@@ -11,7 +11,8 @@ internal static class FikaPing
 
     internal static bool BeforeSend(Player player, ref DateTime lastPingTime)
     {
-        if (!Settings.Enabled.Value || !Settings.PingSuppressionEnabled.Value)
+        if (!Settings.Enabled.Value || !Settings.PingSuppressionEnabled.Value
+            || Settings.PingSuppressionTrigger.Value == EPhraseTrigger.None)
             return true;
 
         var voice = Voicelines.For(player);

@@ -13,6 +13,9 @@ internal sealed class OnKillPatch : ModulePatch
     [PatchPostfix]
     private static void Postfix(BaseStatisticsManager __instance, WildSpawnType role)
     {
+        if (!Settings.Enabled.Value)
+            return;
+
         Player player = __instance.Player;
         var delayed = Voicelines.For(player)?.Kill(TriggerFor(role));
         if (delayed != null)

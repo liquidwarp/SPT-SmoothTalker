@@ -69,7 +69,7 @@ internal static class Settings
             "Delay before playing a kill voiceline.",
             new AcceptableValueRange<float>(0f, 30f));
         PmcVoiceTrigger = Bind(KillsSection, "PMC Kill Voice", EPhraseTrigger.EnemyDown,
-            "Voice line when killing a PMC (USEC/BEAR).");
+            "Voice line when killing a PMC (USEC/BEAR) or a Raider.");
         ScavVoiceTrigger = Bind(KillsSection, "Scav Kill Voice", EPhraseTrigger.ScavDown,
             "Voice line when killing a Scav.");
         OtherKillVoiceTrigger = Bind(KillsSection, "Other Kill Voice", EPhraseTrigger.GoodWork,

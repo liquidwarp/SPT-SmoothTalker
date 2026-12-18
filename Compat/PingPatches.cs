@@ -28,7 +28,8 @@ internal sealed class PlayerPingPatch : ModulePatch
     [PatchPostfix]
     private static void Postfix(object userObject)
     {
-        if (userObject is Player target && target != null && !target.IsYourPlayer)
+        if (Settings.Enabled.Value && Settings.EnemySpottedEnabled.Value
+            && userObject is Player target && target != null && !target.IsYourPlayer)
             Voicelines.Local?.EnemySpotted(target.RaidId);
     }
 }
