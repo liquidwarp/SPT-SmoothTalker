@@ -6,105 +6,82 @@ using UnityEngine;
 
 namespace SmoothTalker;
 
-internal static class Voicelines
+internal sealed class Voicelines
 {
-    private static bool _killVoicelinePending;
-    private static float _lastPlayTime;
-    private static float _lastShotTime;
+    private static Voicelines _local;
+    private readonly Player _player;
+    private readonly VoiceTiming _timing = new();
+    private bool _killPending;
 
-    internal static bool InCombat
-        => Time.time - _lastShotTime <= Settings.CombatTimeout.Value;
+    private Voicelines(Player player) => _player = player;
 
-    internal static void MarkShotFired()
+    internal static Voicelines Local => Singleton<GameWorld>.Instantiated
+        ? For(Singleton<GameWorld>.Instance.MainPlayer) : null;
+
+    internal static Voicelines For(Player player)
     {
-        _lastShotTime = Time.time;
+        if (player == null || !player.IsYourPlayer || !Singleton<GameWorld>.Instantiated
+            || player != Singleton<GameWorld>.Instance.MainPlayer || player.HealthController?.IsAlive != true)
+            return null;
+
+        if (_local == null)
+            GameWorld.OnDispose += Clear;
+        if (_local == null || !ReferenceEquals(_local._player, player))
+            _local = new Voicelines(player);
+        return _local;
     }
 
-    internal static void TryPlayKillVoiceline(EPhraseTrigger trigger)
+    private static void Clear() => _local = null;
+
+    internal readonly FikaCompat Fika = new();
+
+    internal bool InCombat => _timing.InCombat(Time.time);
+    internal void MarkShotFired() => _timing.LastShot = Time.time;
+
+    internal void Kill(EPhraseTrigger trigger)
     {
-        if (!Settings.Enabled.Value)
+        // Combat qualifies the kill when credited, even if the delay exceeds Combat Timeout.
+        if (_killPending || trigger == EPhraseTrigger.None || !_timing.CanTrigger(Time.time))
             return;
 
-        if (Plugin.Instance == null)
-            return;
-
-        if (_killVoicelinePending)
-            return;
-
-        if (Settings.KillDelay.Value <= 0f)
+        float delay = Settings.KillDelay.Value;
+        if (delay <= 0f)
         {
-            TryPlayKillVoicelineImmediate(trigger);
+            Play(trigger, requireCombat: false);
             return;
         }
 
-        _killVoicelinePending = true;
-        Plugin.Instance.StartCoroutine(DelayedKillVoicelineCoroutine(trigger));
+        _killPending = true;
+        _player.StartCoroutine(DelayedKill(trigger, delay));
     }
 
-    internal static void TryPlayVoiceline(Player player, EPhraseTrigger trigger, bool requireCombat = true)
+    private IEnumerator DelayedKill(EPhraseTrigger trigger, float delay)
     {
-        if (!Settings.Enabled.Value)
-            return;
-
-        if (Settings.MultiplayerOnly.Value && !FikaCompat.IsMultiplayer())
-            return;
-
-        if (requireCombat && Settings.CombatOnly.Value && !InCombat)
-            return;
-
-        if (Time.time - _lastPlayTime < Settings.Cooldown.Value)
-            return;
-
-        if (player == null || player.Speaker == null)
-            return;
-
-        player.Speaker.Play(
-            trigger,
-            player.HealthStatus | ETagStatus.Combat,
-            true,
-            200);
-
-        _lastPlayTime = Time.time;
+        yield return new WaitForSeconds(delay);
+        _killPending = false;
+        if (ReferenceEquals(this, Local))
+            Play(trigger, requireCombat: false);
     }
 
-    internal static void PlayPingSuppressionVoiceline(Player player)
+    internal void ShotAt(string shooter)
     {
-        if (player == null || player.Speaker == null)
+        if (InCombat || shooter == _player.ProfileId || Fika.IsHumanPlayer(shooter))
             return;
 
-        player.Speaker.Play(
-            Settings.PingSuppressionTrigger.Value,
-            player.HealthStatus | ETagStatus.Combat,
-            true,
-            200);
+        if (_timing.TryShotAt(Time.time))
+            Play(Settings.ShotAtTrigger.Value, requireCombat: false);
     }
 
-    private static void TryPlayKillVoicelineImmediate(EPhraseTrigger trigger)
+    internal void Play(EPhraseTrigger trigger, bool requireCombat = true)
     {
-        if (!Singleton<GameWorld>.Instantiated)
-            return;
-
-        Player mainPlayer = Singleton<GameWorld>.Instance.MainPlayer;
-        if (mainPlayer == null)
-            return;
-
-        TryPlayVoiceline(mainPlayer, trigger, requireCombat: true);
+        float now = Time.time;
+        if (_timing.CanPlay(now, requireCombat) && TrySpeak(trigger))
+            _timing.LastPlay = now;
     }
 
-    private static IEnumerator DelayedKillVoicelineCoroutine(EPhraseTrigger trigger)
-    {
-        yield return new WaitForSeconds(Settings.KillDelay.Value);
-
-        _killVoicelinePending = false;
-        TryPlayKillVoicelineImmediate(trigger);
-    }
-
-    internal static bool IsLocalPlayer(Player player)
-    {
-        if (player == null || !Singleton<GameWorld>.Instantiated)
-            return false;
-
-        Player mainPlayer = Singleton<GameWorld>.Instance.MainPlayer;
-        return mainPlayer != null && player.ProfileId == mainPlayer.ProfileId;
-    }
+    // A confirmation replaces a ping and uses Fika's own cooldown.
+    internal bool TrySpeak(EPhraseTrigger trigger)
+        => Settings.Enabled.Value && trigger != EPhraseTrigger.None && _player.Speaker != null
+           && (!Settings.MultiplayerOnly.Value || Fika.IsMultiplayer())
+           && _player.Speaker.Play(trigger, _player.HealthStatus | ETagStatus.Combat, true, 200) != null;
 }

@@ -10,12 +10,10 @@ namespace SmoothTalker;
 [BepInDependency(FikaCompat.Guid, BepInDependency.DependencyFlags.SoftDependency)]
 public sealed class Plugin : BaseUnityPlugin
 {
-    internal static Plugin Instance { get; private set; }
     internal static ManualLogSource LogSource { get; private set; }
 
     private void Awake()
     {
-        Instance = this;
         LogSource = Logger;
         Settings.Init(Config);
 
@@ -23,13 +21,12 @@ public sealed class Plugin : BaseUnityPlugin
         new OnKillPatch().Enable();
         new ReloadPatch().Enable();
         new DryShotPatch().Enable();
-        new GrenadeHighThrowPatch().Enable();
-        new GrenadeLowThrowPatch().Enable();
+        new GrenadeThrowPatch().Enable();
         new ShotAtPatch().Enable();
 
         if (FikaCompat.Init())
         {
-            new FikaReloadPatch().Enable();
+            new PlayerPingPatch().Enable();
             new ReceivePingPatch().Enable();
             new ClientSendPingPatch().Enable();
             new ServerSendPingPatch().Enable();

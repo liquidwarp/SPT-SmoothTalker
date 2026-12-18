@@ -36,8 +36,11 @@ dotnet build @buildArgs
 if ($LASTEXITCODE -ne 0) { throw "dotnet build failed ($LASTEXITCODE)" }
 
 if ($Test) {
+    dotnet test "$PSScriptRoot\Tests\SmoothTalker.Tests.csproj" -c $Configuration "-p:SPTPath=$SPTPath" -p:BuildProjectReferences=false -p:NuGetAudit=false -tl:off
+    if ($LASTEXITCODE -ne 0) { throw "NUnit tests failed ($LASTEXITCODE)" }
+
     # The installed HarmonyX runtime needs the desktop CLR for method lookup.
     $clientAssembly = Join-Path $PSScriptRoot "bin\$Configuration\netstandard2.1\SmoothTalker.dll"
-    powershell.exe -NoProfile -NonInteractive -File "$PSScriptRoot\Tests\Test-PatchTargets.ps1" -SPTPath $SPTPath -ClientAssembly $clientAssembly
+    powershell.exe -NoProfile -NonInteractive -ExecutionPolicy RemoteSigned -File "$PSScriptRoot\Tests\Test-PatchTargets.ps1" -SPTPath $SPTPath -ClientAssembly $clientAssembly
     if ($LASTEXITCODE -ne 0) { throw "Patch target checks failed ($LASTEXITCODE)" }
 }

@@ -8,6 +8,7 @@ $ErrorActionPreference = 'Stop'
 $flags = [Reflection.BindingFlags]'Instance, Static, Public, NonPublic, DeclaredOnly'
 foreach ($dll in @(
     'EscapeFromTarkov_Data\Managed\netstandard.dll', 'EscapeFromTarkov_Data\Managed\UnityEngine.dll',
+    'EscapeFromTarkov_Data\Managed\Comfort.dll',
     'EscapeFromTarkov_Data\Managed\Assembly-CSharp.dll', 'BepInEx\core\0Harmony.dll',
     'BepInEx\core\BepInEx.dll', 'BepInEx\plugins\spt\spt-reflection.dll'
 )) {
@@ -21,8 +22,11 @@ function Assert-Patch([string]$name, [type]$type, [string]$method, [string[]]$ho
     $patch = $patches | Where-Object Name -CEQ $name
     $instance = [Activator]::CreateInstance($patch, $true)
     $target = $patch.GetMethod('GetTargetMethod', $flags).Invoke($instance, $null)
-    if (!$target -or $target.DeclaringType -ne $type -or $target.Name -cne $method -or $target.ContainsGenericParameters) {
+    if (!$target -or $target.DeclaringType -ne $type -or $target.Name -cne $method -or $target.ContainsGenericParameters -or $target.IsAbstract) {
         throw "$name resolved '$target' instead of $type.$method"
+    }
+    if ($name -eq 'ReloadPatch' -and ($target.GetParameters().ParameterType.FullName -join ',') -ne 'Comfort.Common.Callback') {
+        throw "Unexpected reload overload: $target"
     }
     foreach ($hook in $hooks) {
         $handler = $patch.GetMethod($hook, $flags)
@@ -32,7 +36,9 @@ function Assert-Patch([string]$name, [type]$type, [string]$method, [string[]]$ho
         foreach ($arg in $handler.GetParameters()) {
             $sourceType = switch ($arg.Name) {
                 '__instance' { $type }
+                '__result' { $target.ReturnType }
                 '____player' { $type.GetField('_player', $flags).FieldType }
+                '____lastPingTime' { $type.GetField('_lastPingTime', $flags).FieldType.MakeByRefType() }
                 default { ($target.GetParameters() | Where-Object Name -CEQ $arg.Name).ParameterType }
             }
             if (!$sourceType -or !$arg.ParameterType.IsAssignableFrom($sourceType)) {
@@ -52,12 +58,11 @@ try {
     if ($init.Invoke($null, $null)) { throw 'Enabled Fika integration without Fika' }
     Write-Output 'PASS  Loaded without Fika'
 
-    Assert-Patch ShotFiredPatch ([EFT.Player+FirearmController]) InitiateShot
-    Assert-Patch OnKillPatch ([EFT.Player]) OnBeenKilledByAggressor
-    Assert-Patch ReloadPatch ([EFT.Player+FirearmController]) ReloadMag
+    Assert-Patch ShotFiredPatch ([EFT.Player+FirearmController]) InitiateShot Prefix
+    Assert-Patch OnKillPatch ([EFT.BaseStatisticsManager]) OnEnemyKill
+    Assert-Patch ReloadPatch ([EFT.Player+FirearmController+BaseReloadOperation]) Start
     Assert-Patch DryShotPatch ([EFT.Player+FirearmController]) DryShot
-    Assert-Patch GrenadeHighThrowPatch ([EFT.Player+GrenadeHandsController]) HighThrow
-    Assert-Patch GrenadeLowThrowPatch ([EFT.Player+GrenadeHandsController]) LowThrow
+    Assert-Patch GrenadeThrowPatch ([EFT.Player+BaseGrenadeHandsController]) CreateAndRegisterGrenade
     Assert-Patch ShotAtPatch ([FlyingBulletSoundPlayer]) PlaySound
 
     $fikaPath = Join-Path $SPTPath 'BepInEx\plugins\Fika\Fika.Core.dll'
@@ -68,15 +73,17 @@ try {
     $fika = [Reflection.Assembly]::LoadFrom($fikaPath)
     [BepInEx.Bootstrap.Chainloader]::PluginInfos.Add('com.fika.core', [BepInEx.PluginInfo]::new())
     if (!$init.Invoke($null, $null)) { throw 'Failed to detect Fika' }
-    Assert-Patch FikaReloadPatch ($fika.GetType('Fika.Core.Main.ClientClasses.HandsControllers.FikaClientFirearmController', $true)) ReloadMag
+    $stats = $fika.GetType('Fika.Core.Main.ClientClasses.ClientStatisticsManager', $true)
+    if ($stats.GetMethod('OnEnemyKill').DeclaringType -ne [EFT.BaseStatisticsManager]) { throw 'Fika changed kill handling' }
+    $globals = $fika.GetType('Fika.Core.Main.Utils.FikaGlobals', $true)
+    $camera = $fika.GetType('Fika.Core.Main.FreeCamera.FreeCameraController', $true)
+    if ($globals.GetField('PingRange').FieldType -ne [int] -or $globals.GetField('PingMask').FieldType -ne [int] -or
+        $camera.GetProperty('IsScriptActive').PropertyType -ne [bool]) { throw 'Unexpected Fika ping API' }
+    Assert-Patch PlayerPingPatch ($fika.GetType('Fika.Core.Main.Factories.PingFactory+PlayerPing', $true)) Initialize
     Assert-Patch ReceivePingPatch ($fika.GetType('Fika.Core.Main.Factories.PingFactory', $true)) ReceivePing
     foreach ($side in 'Client', 'Server') {
         $sender = $fika.GetType("Fika.Core.Main.PacketHandlers.$($side)PacketSender", $true)
-        Assert-Patch "$($side)SendPingPatch" $sender SendPing Prefix,Postfix
-        if ($sender.GetField('_lastPingTime', $flags).FieldType -ne [DateTime] -or
-            ![EFT.Player].IsAssignableFrom($sender.GetField('_player', $flags).FieldType)) {
-            throw "Unexpected ping fields on $sender"
-        }
+        Assert-Patch "$($side)SendPingPatch" $sender SendPing Prefix
     }
 } finally {
     [IO.File]::Delete($config)

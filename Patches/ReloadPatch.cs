@@ -1,21 +1,20 @@
 using System.Reflection;
-using EFT;
+using Comfort.Common;
 using HarmonyLib;
 using SPT.Reflection.Patching;
+using Reload = EFT.Player.FirearmController.BaseReloadOperation;
 
 namespace SmoothTalker.Patches;
 
 internal sealed class ReloadPatch : ModulePatch
 {
     protected override MethodBase GetTargetMethod()
-        => AccessTools.Method(typeof(Player.FirearmController), nameof(Player.FirearmController.ReloadMag));
+        => AccessTools.DeclaredMethod(typeof(Reload), nameof(Reload.Start), [typeof(Callback)]);
 
     [PatchPostfix]
-    private static void Postfix(Player.FirearmController __instance) => OnReload(__instance);
-
-    internal static void OnReload(Player.FirearmController controller)
+    private static void Postfix(Reload __instance)
     {
-        if (Settings.ReloadEnabled.Value && Voicelines.IsLocalPlayer(controller._player))
-            Voicelines.TryPlayVoiceline(controller._player, Settings.ReloadTrigger.Value);
+        if (Settings.ReloadEnabled.Value)
+            Voicelines.For(__instance.Player)?.Play(Settings.ReloadTrigger.Value);
     }
 }

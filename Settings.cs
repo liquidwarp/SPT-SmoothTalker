@@ -57,13 +57,13 @@ internal static class Settings
         CombatOnly = Bind(GeneralSection, "Combat Only", true,
             "Only play voicelines (kills, reload, out-of-ammo) when in combat.\n" +
             "Combat = player fired a shot within the timeout window.\n" +
-            "Grenade throws and shot-at voicelines always play regardless of this setting.");
+            "Grenades, near misses and Fika pings have separate rules.");
         CombatTimeout = Bind(GeneralSection, "Combat Timeout (seconds)", 2f,
             "How many seconds after the last shot until the player is considered out of combat.",
             new AcceptableValueRange<float>(1f, 60f));
         MultiplayerOnly = Bind(GeneralSection, "Not a schizophrenic", false,
             "Only play voicelines when at least one other human player is alive.\n" +
-            "Requires Fika. Without Fika, this setting silences regular voice lines.");
+            "Requires Fika. Without Fika, this setting silences all voice lines.");
 
         KillDelay = Bind(KillsSection, "Kill Delay (seconds)", 0f,
             "Delay before playing a kill voiceline.",
@@ -91,7 +91,7 @@ internal static class Settings
             "Voice line to play on grenade throw.");
 
         ShotAtEnabled = Bind(ShotAtSection, "Enabled", true,
-            "Play a voice line when a bullet passes close enough to trigger the vanilla flying-bullet vignette effect.");
+            "React to a nearby bullet outside combat.");
         ShotAtMaxDistance = Bind(ShotAtSection, "Max distance to the shot", 5f,
             "Voiceline only plays if the shot passes closer than this distance.",
             new AcceptableValueRange<float>(0f, 50f));
@@ -109,9 +109,8 @@ internal static class Settings
             "Voice line to play when pinging an enemy player.");
 
         PingSuppressionEnabled = Bind(ConfirmationSection, "Enabled", true,
-            "When enabled, pinging near an existing teammate ping plays a confirmation voice line\n" +
-            "and suppresses both the outbound PingPacket and local visual ping.\n" +
-            "Requires Fika to be installed.");
+            "Replace a ping near a teammate's marker with a spoken confirmation.\n" +
+            "If the line cannot play, Fika sends your ping as usual.");
         PingSuppressionRadius = Bind(ConfirmationSection, "Suppression Radius (meters)", 5f,
             "How close (in metres) your ping target must be to an existing teammate ping\n" +
             "for suppression to kick in.",

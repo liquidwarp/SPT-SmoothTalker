@@ -5,41 +5,16 @@ using SPT.Reflection.Patching;
 
 namespace SmoothTalker.Patches;
 
-internal sealed class GrenadeHighThrowPatch : ModulePatch
+internal sealed class GrenadeThrowPatch : ModulePatch
 {
     protected override MethodBase GetTargetMethod()
-        => AccessTools.Method(typeof(Player.GrenadeHandsController), nameof(Player.GrenadeHandsController.HighThrow));
+        => AccessTools.DeclaredMethod(typeof(Player.BaseGrenadeHandsController),
+            nameof(Player.BaseGrenadeHandsController.CreateAndRegisterGrenade));
 
     [PatchPostfix]
-    private static void Postfix(Player.GrenadeHandsController __instance)
+    private static void Postfix(Player.BaseGrenadeHandsController __instance, Grenade __result)
     {
-        GrenadeThrowHelper.OnThrow(__instance);
-    }
-}
-
-internal sealed class GrenadeLowThrowPatch : ModulePatch
-{
-    protected override MethodBase GetTargetMethod()
-        => AccessTools.Method(typeof(Player.GrenadeHandsController), nameof(Player.GrenadeHandsController.LowThrow));
-
-    [PatchPostfix]
-    private static void Postfix(Player.GrenadeHandsController __instance)
-    {
-        GrenadeThrowHelper.OnThrow(__instance);
-    }
-}
-
-internal static class GrenadeThrowHelper
-{
-    public static void OnThrow(Player.GrenadeHandsController controller)
-    {
-        if (!Settings.GrenadeEnabled.Value)
-            return;
-
-        Player player = controller._player;
-        if (!Voicelines.IsLocalPlayer(player))
-            return;
-
-        Voicelines.TryPlayVoiceline(player, Settings.GrenadeTrigger.Value, requireCombat: false);
+        if (Settings.GrenadeEnabled.Value && __result != null)
+            Voicelines.For(__instance._player)?.Play(Settings.GrenadeTrigger.Value, requireCombat: false);
     }
 }

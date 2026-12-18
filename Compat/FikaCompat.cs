@@ -1,5 +1,5 @@
 using System;
-using System.Collections;
+using System.Collections.Generic;
 using System.Reflection;
 using BepInEx.Bootstrap;
 using EFT;
@@ -7,7 +7,7 @@ using HarmonyLib;
 
 namespace SmoothTalker.Compat;
 
-internal static class FikaCompat
+internal sealed class FikaCompat
 {
     public const string Guid = "com.fika.core";
 
@@ -22,66 +22,63 @@ internal static class FikaCompat
         var handler = AccessTools.TypeByName("Fika.Core.Main.Components.CoopHandler");
         _tryGetCoopHandler = handler?.GetMethod("TryGetCoopHandler", BindingFlags.Public | BindingFlags.Static);
         _humanPlayers = handler?.GetProperty("HumanPlayers");
-        if (_tryGetCoopHandler != null && _humanPlayers != null)
+        if (_tryGetCoopHandler != null && typeof(IReadOnlyList<Player>).IsAssignableFrom(_humanPlayers?.PropertyType))
             return true;
 
         Plugin.LogSource.LogWarning("Fika player list unavailable. Fika integration is disabled.");
         return false;
     }
 
-    // Only reflect the optional Fika API. Its human players derive from EFT.Player.
-    private static IList GetHumanPlayers()
+    // CoopHandler keeps one live list for joins and extractions. Only retain it for this raid.
+    private IReadOnlyList<Player> _players;
+    internal readonly PingHistory Pings = new();
+
+    private IReadOnlyList<Player> Players
     {
-        if (_tryGetCoopHandler == null || _humanPlayers == null)
-            return null;
-
-        object[] args = [null];
-        if ((bool)_tryGetCoopHandler.Invoke(null, args) && args[0] != null)
-            return _humanPlayers.GetValue(args[0]) as IList;
-
-        return null;
+        get
+        {
+            if (_players != null || _tryGetCoopHandler == null || _humanPlayers == null)
+                return _players;
+            try
+            {
+                object[] args = [null];
+                if ((bool)_tryGetCoopHandler.Invoke(null, args) && args[0] != null)
+                    _players = _humanPlayers.GetValue(args[0]) as IReadOnlyList<Player>;
+            }
+            catch (Exception ex)
+            {
+                Plugin.LogSource.LogDebug($"Could not read Fika players ({ex.GetType().Name}).");
+            }
+            return _players;
+        }
     }
 
-    internal static bool IsMultiplayer()
+    internal bool IsMultiplayer()
     {
-        try
-        {
-            var players = GetHumanPlayers();
-            if (players == null)
-                return false;
+        var players = Players;
+        if (players == null)
+            return false;
 
-            for (var i = 0; i < players.Count; i++)
-            {
-                var player = players[i] as Player;
-                if (player != null && !player.IsYourPlayer && player.HealthController?.IsAlive == true)
-                    return true;
-            }
-        }
-        catch (Exception ex)
+        for (int i = 0; i < players.Count; i++)
         {
-            Plugin.LogSource.LogDebug($"Could not check Fika multiplayer state ({ex.GetType().Name}).");
+            Player player = players[i];
+            if (player != null && !player.IsYourPlayer && player.HealthController?.IsAlive == true)
+                return true;
         }
         return false;
     }
 
-    internal static bool IsHumanPlayer(string profileId)
+    internal bool IsHumanPlayer(string profileId)
     {
-        try
-        {
-            var players = GetHumanPlayers();
-            if (players == null)
-                return false;
+        var players = Players;
+        if (players == null)
+            return false;
 
-            for (var i = 0; i < players.Count; i++)
-            {
-                var player = players[i] as Player;
-                if (player != null && player.ProfileId == profileId)
-                    return true;
-            }
-        }
-        catch (Exception ex)
+        for (int i = 0; i < players.Count; i++)
         {
-            Plugin.LogSource.LogDebug($"Could not identify Fika player ({ex.GetType().Name}).");
+            Player player = players[i];
+            if (player != null && player.ProfileId == profileId)
+                return true;
         }
         return false;
     }
