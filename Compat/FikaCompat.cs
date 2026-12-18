@@ -14,8 +14,10 @@ internal sealed class FikaCompat
 
     private static MethodInfo _tryGetCoopHandler;
     private static PropertyInfo _humanPlayers;
-    private static FieldInfo _range;
-    private static FieldInfo _mask;
+    private static FieldInfo _rangeField;
+    private static FieldInfo _maskField;
+    private static int? _pingRange;
+    private static int? _pingMask;
     private static PropertyInfo _cameraActive;
 
     internal static MethodInfo PlayerPing { get; private set; }
@@ -73,14 +75,14 @@ internal sealed class FikaCompat
         ServerSendPing = Sender(assembly.GetType("Fika.Core.Main.PacketHandlers.ServerPacketSender"));
 
         var globals = assembly.GetType("Fika.Core.Main.Utils.FikaGlobals");
-        _range = globals?.GetField("PingRange", BindingFlags.Public | BindingFlags.Static);
-        _mask = globals?.GetField("PingMask", BindingFlags.Public | BindingFlags.Static);
+        _rangeField = globals?.GetField("PingRange", BindingFlags.Public | BindingFlags.Static);
+        _maskField = globals?.GetField("PingMask", BindingFlags.Public | BindingFlags.Static);
         var camera = assembly.GetType("Fika.Core.Main.FreeCamera.FreeCameraController");
         _cameraActive = camera?.GetProperty("IsScriptActive", BindingFlags.Public | BindingFlags.Instance);
 
         return ReceivePing?.ReturnType == typeof(void) && ReceivePing.GetParameters()[0].Name == "location"
             && ClientSendPing != null && ServerSendPing != null
-            && _range?.FieldType == typeof(int) && _mask?.FieldType == typeof(int)
+            && _rangeField?.FieldType == typeof(int) && _maskField?.FieldType == typeof(int)
             && typeof(Component).IsAssignableFrom(camera) && _cameraActive?.GetMethod?.ReturnType == typeof(bool);
     }
 
@@ -95,9 +97,9 @@ internal sealed class FikaCompat
         return method?.ReturnType == typeof(void) ? method : null;
     }
 
-    // Only read Unity-backed values in a running raid.
-    internal static int PingRange => (int)_range.GetValue(null);
-    internal static int PingMask => (int)_mask.GetValue(null);
+    // Fika initializes the mask through Unity. Read both values once, on the first raycast.
+    internal static int PingRange => _pingRange ??= (int)_rangeField.GetValue(null);
+    internal static int PingMask => _pingMask ??= (int)_maskField.GetValue(null);
 
     internal static bool FreeCameraActive(GameWorld world)
     {
@@ -123,8 +125,8 @@ internal sealed class FikaCompat
         try
         {
             object[] args = [null];
-            if ((bool)_tryGetCoopHandler.Invoke(null, args) && args[0] != null)
-                _players = (IReadOnlyList<Player>)_humanPlayers.GetValue(args[0]);
+            if ((bool)_tryGetCoopHandler.Invoke(null, args) && args[0] is UnityEngine.Object handler && handler != null)
+                _players = (IReadOnlyList<Player>)_humanPlayers.GetValue(handler);
         }
         catch (Exception ex)
         {
