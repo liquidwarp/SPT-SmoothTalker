@@ -1,42 +1,38 @@
 using BepInEx;
 using BepInEx.Logging;
-using EFT;
-using System;
+using SmoothTalker.Compat;
+using SmoothTalker.Patches;
 
-namespace SmoothTalker
+namespace SmoothTalker;
+
+[BepInPlugin(MyModInfo.MOD_GUID, MyModInfo.MOD_NAME, MyModInfo.MOD_VERSION)]
+[BepInDependency("com.SPT.custom", MyModInfo.CLIENT_SPT_VERSION)]
+[BepInDependency(FikaCompat.Guid, BepInDependency.DependencyFlags.SoftDependency)]
+public sealed class Plugin : BaseUnityPlugin
 {
-    [BepInPlugin("com.fiodor.smoothtalker", "SmoothTalker", "1.3.0")]
-    public sealed class Plugin : BaseUnityPlugin
+    internal static Plugin Instance { get; private set; }
+    internal static ManualLogSource LogSource { get; private set; }
+
+    private void Awake()
     {
-        internal static Plugin Instance;
-        internal static ManualLogSource LogSource;
+        Instance = this;
+        LogSource = Logger;
+        Settings.Init(Config);
 
-        private void Awake()
+        new ShotFiredPatch().Enable();
+        new OnKillPatch().Enable();
+        new ReloadPatch().Enable();
+        new DryShotPatch().Enable();
+        new GrenadeHighThrowPatch().Enable();
+        new GrenadeLowThrowPatch().Enable();
+        new ShotAtPatch().Enable();
+
+        if (FikaCompat.Init())
         {
-            Instance = this;
-            LogSource = Logger;
-            Settings.Init(Config);
-            FikaDetection.Init();
-            new Patches.ShotFiredPatch().Enable();
-            new Patches.OnKillPatch().Enable();
-            new Patches.ReloadPatch().Enable();
-            new Patches.DryShotPatch().Enable();
-            new Patches.GrenadeHighThrowPatch().Enable();
-            new Patches.GrenadeLowThrowPatch().Enable();
-            new Patches.ShotAtPatch().Enable();
-            if (FikaDetection.FikaInstalled)
-            {
-                new Patches.FikaReloadPatch().Enable();
-                new Patches.ReceivePingPatch().Enable();
-                new Patches.ClientSendPingPatch().Enable();
-                new Patches.ServerSendPingPatch().Enable();
-                new Patches.ClientEnemySpottedPatch().Enable();
-                new Patches.ServerEnemySpottedPatch().Enable();
-            }
-            
-            Logger.LogInfo("SmoothTalker v1.3.0 loaded.");
+            new FikaReloadPatch().Enable();
+            new ReceivePingPatch().Enable();
+            new ClientSendPingPatch().Enable();
+            new ServerSendPingPatch().Enable();
         }
-
-
     }
 }

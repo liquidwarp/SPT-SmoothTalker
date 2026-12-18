@@ -1,93 +1,39 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <PropertyGroup>
-    <TargetFramework>net472</TargetFramework>
-    <LangVersion>latest</LangVersion>
-    <Nullable>disable</Nullable>
-    <AssemblyName>SmoothTalker</AssemblyName>
-    <RootNamespace>SmoothTalker</RootNamespace>
-    <GenerateAssemblyInfo>true</GenerateAssemblyInfo>
-    <ModName>$(AssemblyName)</ModName>
-  </PropertyGroup>
 
-  <!--
-    Where things live.
+    <PropertyGroup>
+        <TargetFramework>netstandard2.1</TargetFramework>
+        <LangVersion>latest</LangVersion>
+        <ModDir>BepInEx\plugins\$(ModName)</ModDir>
+    </PropertyGroup>
 
-    TarkovDir is the only path that needs configuring, and the build only ever
-    READS from it, to resolve the reference assemblies below. Override it with
-    -p:TarkovDir='<path>/' — a trailing separator is required, because the
-    properties below concatenate onto it.
+    <ItemGroup>
+        <Reference Include="0Harmony" Private="false">
+            <HintPath>$(SPTPath)\BepInEx\core\0Harmony.dll</HintPath>
+        </Reference>
+        <Reference Include="Assembly-CSharp" Private="false">
+            <HintPath>$(SPTPath)\EscapeFromTarkov_Data\Managed\Assembly-CSharp.dll</HintPath>
+        </Reference>
+        <Reference Include="BepInEx" Private="false">
+            <HintPath>$(SPTPath)\BepInEx\core\BepInEx.dll</HintPath>
+        </Reference>
+        <Reference Include="Comfort" Private="false">
+            <HintPath>$(SPTPath)\EscapeFromTarkov_Data\Managed\Comfort.dll</HintPath>
+        </Reference>
+        <Reference Include="spt-reflection" Private="false">
+            <HintPath>$(SPTPath)\BepInEx\plugins\spt\spt-reflection.dll</HintPath>
+        </Reference>
+        <Reference Include="UnityEngine" Private="false">
+            <HintPath>$(SPTPath)\EscapeFromTarkov_Data\Managed\UnityEngine.dll</HintPath>
+        </Reference>
+        <Reference Include="UnityEngine.CoreModule" Private="false">
+            <HintPath>$(SPTPath)\EscapeFromTarkov_Data\Managed\UnityEngine.CoreModule.dll</HintPath>
+        </Reference>
+        <Reference Include="UnityEngine.PhysicsModule" Private="false">
+            <HintPath>$(SPTPath)\EscapeFromTarkov_Data\Managed\UnityEngine.PhysicsModule.dll</HintPath>
+        </Reference>
+    </ItemGroup>
 
-    Everything the build writes stays under $(ProjectDir): the staging tree and
-    the release ZIP, both gitignored. Nothing is written into the SPT install.
-  -->
-  <PropertyGroup>
-    <TarkovDir Condition=" '$(TarkovDir)' == '' ">E:\Games\SPT 4.1\</TarkovDir>
-    <TarkovManagedDir>$(TarkovDir)EscapeFromTarkov_Data\Managed\</TarkovManagedDir>
-    <TarkovBepInExCoreDir>$(TarkovDir)BepInEx\core\</TarkovBepInExCoreDir>
-    <TarkovPluginsSPTDir>$(TarkovDir)BepInEx\plugins\spt\</TarkovPluginsSPTDir>
-
-    <PackageStagingDir>$(ProjectDir)build\package\</PackageStagingDir>
-    <ReleaseDir>$(ProjectDir)Releases\</ReleaseDir>
-    <ReleaseZip>$(ReleaseDir)$(ModName).zip</ReleaseZip>
-  </PropertyGroup>
-
-  <ItemGroup>
-    <Reference Include="BepInEx">
-      <HintPath>$(TarkovBepInExCoreDir)BepInEx.dll</HintPath>
-      <Private>False</Private>
-    </Reference>
-    <Reference Include="0Harmony">
-      <HintPath>$(TarkovBepInExCoreDir)0Harmony.dll</HintPath>
-      <Private>False</Private>
-    </Reference>
-
-    <!-- SPT ModulePatch -->
-    <Reference Include="spt-reflection">
-      <HintPath>$(TarkovPluginsSPTDir)spt-reflection.dll</HintPath>
-      <Private>False</Private>
-    </Reference>
-
-    <!-- EFT + Unity -->
-    <Reference Include="Assembly-CSharp">
-      <HintPath>$(TarkovManagedDir)Assembly-CSharp.dll</HintPath>
-      <Private>False</Private>
-    </Reference>
-    <Reference Include="Comfort">
-      <HintPath>$(TarkovManagedDir)Comfort.dll</HintPath>
-      <Private>False</Private>
-    </Reference>
-    <Reference Include="UnityEngine">
-      <HintPath>$(TarkovManagedDir)UnityEngine.dll</HintPath>
-      <Private>False</Private>
-    </Reference>
-    <Reference Include="UnityEngine.CoreModule">
-      <HintPath>$(TarkovManagedDir)UnityEngine.CoreModule.dll</HintPath>
-      <Private>False</Private>
-    </Reference>
-    <Reference Include="UnityEngine.PhysicsModule">
-      <HintPath>$(TarkovManagedDir)UnityEngine.PhysicsModule.dll</HintPath>
-      <Private>False</Private>
-    </Reference>
-  </ItemGroup>
-
-  <!--
-    Package the plugin as Releases/SmoothTalker.zip. The archive root is the
-    BepInEx folder, so it unpacks straight over an SPT install — the layout the
-    README's install instructions describe.
-
-    Release-only, so a plain `dotnet build` (which defaults to Debug) stays a
-    quick compile check and can't overwrite a release artifact with a Debug DLL.
-  -->
-  <Target Name="PackageRelease" AfterTargets="Build" Condition="'$(Configuration)' == 'Release'">
-    <RemoveDir Directories="$(PackageStagingDir)" />
-    <Copy SourceFiles="$(TargetPath)"
-          DestinationFolder="$(PackageStagingDir)BepInEx\plugins\$(ModName)\" />
-
-    <MakeDir Directories="$(ReleaseDir)" />
-    <ZipDirectory SourceDirectory="$(PackageStagingDir)"
-                  DestinationFile="$(ReleaseZip)"
-                  Overwrite="true" />
-
-    <Message Importance="high" Text="Packaged $(ReleaseZip)" />
-  </Target>
+    <Target Name="RequireSPTPath" BeforeTargets="ResolveAssemblyReferences">
+        <Error Condition="'$(SPTPath)' == ''" Text="Missing SPT path" />
+    </Target>
 </Project>

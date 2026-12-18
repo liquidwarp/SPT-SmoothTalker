@@ -1,3 +1,5 @@
+*Authorized maintenance version for SmoothTalker for SPT 4.1 and above*
+
 If your flatmates/special one are tired of you yelling "Grenade!", "One down!" or "Reloading!" then this is the mod for you.  
 
 ## What does it do ?:

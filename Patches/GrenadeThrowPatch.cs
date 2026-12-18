@@ -1,48 +1,45 @@
 using System.Reflection;
-using Comfort.Common;
 using EFT;
 using HarmonyLib;
 using SPT.Reflection.Patching;
 
-namespace SmoothTalker.Patches
+namespace SmoothTalker.Patches;
+
+internal sealed class GrenadeHighThrowPatch : ModulePatch
 {
-    internal sealed class GrenadeHighThrowPatch : ModulePatch
-    {
-        protected override MethodBase GetTargetMethod()
-            => AccessTools.Method(typeof(Player.GrenadeHandsController), "HighThrow");
+    protected override MethodBase GetTargetMethod()
+        => AccessTools.Method(typeof(Player.GrenadeHandsController), nameof(Player.GrenadeHandsController.HighThrow));
 
-        [PatchPostfix]
-        private static void Postfix(Player.GrenadeHandsController __instance)
-        {
-            GrenadeThrowHelper.OnThrow(__instance);
-        }
+    [PatchPostfix]
+    private static void Postfix(Player.GrenadeHandsController __instance)
+    {
+        GrenadeThrowHelper.OnThrow(__instance);
     }
+}
 
-    internal sealed class GrenadeLowThrowPatch : ModulePatch
+internal sealed class GrenadeLowThrowPatch : ModulePatch
+{
+    protected override MethodBase GetTargetMethod()
+        => AccessTools.Method(typeof(Player.GrenadeHandsController), nameof(Player.GrenadeHandsController.LowThrow));
+
+    [PatchPostfix]
+    private static void Postfix(Player.GrenadeHandsController __instance)
     {
-        protected override MethodBase GetTargetMethod()
-            => AccessTools.Method(typeof(Player.GrenadeHandsController), "LowThrow");
-
-        [PatchPostfix]
-        private static void Postfix(Player.GrenadeHandsController __instance)
-        {
-            GrenadeThrowHelper.OnThrow(__instance);
-        }
+        GrenadeThrowHelper.OnThrow(__instance);
     }
+}
 
-    internal static class GrenadeThrowHelper
+internal static class GrenadeThrowHelper
+{
+    public static void OnThrow(Player.GrenadeHandsController controller)
     {
-        public static void OnThrow(Player.GrenadeHandsController controller)
-        {
-            if (!Settings.GrenadeEnabled.Value)
-                return;
+        if (!Settings.GrenadeEnabled.Value)
+            return;
 
-            Player player = Helpers.GetControllerPlayer(controller);
-            if (!Helpers.IsLocalPlayer(player))
-                return;
+        Player player = controller._player;
+        if (!Voicelines.IsLocalPlayer(player))
+            return;
 
-            Plugin.LogSource.LogInfo("[SmoothTalker] Grenade thrown");
-            Helpers.TryPlayVoiceline(player, Settings.GrenadeTrigger.Value, requireCombat: false);
-        }
+        Voicelines.TryPlayVoiceline(player, Settings.GrenadeTrigger.Value, requireCombat: false);
     }
 }
