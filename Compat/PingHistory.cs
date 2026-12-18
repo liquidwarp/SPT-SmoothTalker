@@ -13,19 +13,24 @@ internal sealed class PingHistory
         _pings.Add((point, now + Settings.PingSuppressionExpiry.Value));
     }
 
-    internal bool Prune(float now)
+    private void Prune(float now)
     {
         for (int i = _pings.Count - 1; i >= 0; i--)
             if (_pings[i].Expiry <= now)
                 _pings.RemoveAt(i);
+    }
+
+    internal bool HasActivePings(float now)
+    {
+        Prune(now);
         return _pings.Count != 0;
     }
 
-    internal bool HasNearby(Vector3 point)
+    internal bool HasNearby(Vector3 point, float now)
     {
         float radius = Settings.PingSuppressionRadius.Value;
         foreach (var ping in _pings)
-            if ((point - ping.Position).sqrMagnitude <= radius * radius)
+            if (ping.Expiry > now && (point - ping.Position).sqrMagnitude <= radius * radius)
                 return true;
         return false;
     }

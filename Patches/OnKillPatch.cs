@@ -12,7 +12,12 @@ internal sealed class OnKillPatch : ModulePatch
 
     [PatchPostfix]
     private static void Postfix(BaseStatisticsManager __instance, WildSpawnType role)
-        => Voicelines.For(__instance.Player)?.Kill(TriggerFor(role));
+    {
+        Player player = __instance.Player;
+        var delayed = Voicelines.For(player)?.Kill(TriggerFor(role));
+        if (delayed != null)
+            player.StartCoroutine(delayed);
+    }
 
     internal static EPhraseTrigger TriggerFor(WildSpawnType role) => role switch
     {

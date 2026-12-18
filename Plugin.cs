@@ -24,9 +24,14 @@ public sealed class Plugin : BaseUnityPlugin
         new GrenadeThrowPatch().Enable();
         new ShotAtPatch().Enable();
 
-        if (FikaCompat.Init())
-        {
+        if (!FikaCompat.Init())
+            return;
+
+        if (FikaCompat.PlayerPing != null)
             new PlayerPingPatch().Enable();
+
+        if (FikaCompat.ReceivePing != null)
+        {
             new ReceivePingPatch().Enable();
             new ClientSendPingPatch().Enable();
             new ServerSendPingPatch().Enable();

@@ -1,87 +1,52 @@
-using System.Collections;
 using Comfort.Common;
 using EFT;
-using SmoothTalker.Compat;
 using UnityEngine;
 
 namespace SmoothTalker;
 
-internal sealed class Voicelines
+internal static class Voicelines
 {
-    private static Voicelines _local;
-    private readonly Player _player;
-    private readonly VoiceTiming _timing = new();
-    private bool _killPending;
+    private static Player _player;
+    private static VoicePlayback _local;
 
-    private Voicelines(Player player) => _player = player;
+    private static Player MainPlayer => Singleton<GameWorld>.Instantiated
+        ? Singleton<GameWorld>.Instance.MainPlayer : null;
 
-    internal static Voicelines Local => Singleton<GameWorld>.Instantiated
-        ? For(Singleton<GameWorld>.Instance.MainPlayer) : null;
+    internal static VoicePlayback Local => For(MainPlayer);
 
-    internal static Voicelines For(Player player)
+    internal static VoicePlayback For(Player player)
     {
-        if (player == null || !player.IsYourPlayer || !Singleton<GameWorld>.Instantiated
-            || player != Singleton<GameWorld>.Instance.MainPlayer || player.HealthController?.IsAlive != true)
+        if (!IsCurrent(player))
             return null;
 
-        if (_local == null)
-            GameWorld.OnDispose += Clear;
-        if (_local == null || !ReferenceEquals(_local._player, player))
-            _local = new Voicelines(player);
+        if (!ReferenceEquals(_player, player))
+            Bind(player);
+
         return _local;
     }
 
-    private static void Clear() => _local = null;
+    private static bool IsCurrent(Player player)
+        => player != null && player.IsYourPlayer && ReferenceEquals(player, MainPlayer)
+           && player.HealthController?.IsAlive == true;
 
-    internal readonly FikaCompat Fika = new();
-
-    internal bool InCombat => _timing.InCombat(Time.time);
-    internal void MarkShotFired() => _timing.LastShot = Time.time;
-
-    internal void Kill(EPhraseTrigger trigger)
+    private static void Bind(Player player)
     {
-        // Combat qualifies the kill when credited, even if the delay exceeds Combat Timeout.
-        if (_killPending || trigger == EPhraseTrigger.None || !_timing.CanTrigger(Time.time))
-            return;
+        if (_local == null)
+            GameWorld.OnDispose += Clear;
 
-        float delay = Settings.KillDelay.Value;
-        if (delay <= 0f)
-        {
-            Play(trigger, requireCombat: false);
-            return;
-        }
+        _player = player;
+        _local = new VoicePlayback(static () => Time.time, Speak);
 
-        _killPending = true;
-        _player.StartCoroutine(DelayedKill(trigger, delay));
+        // A delayed kill may resume after death or after the local player has changed.
+        bool Speak(EPhraseTrigger trigger)
+            => ReferenceEquals(player, _player) && IsCurrent(player) && player.Speaker != null
+               && player.Speaker.Play(trigger, player.HealthStatus | ETagStatus.Combat,
+                   demand: true, importance: 200) != null;
     }
 
-    private IEnumerator DelayedKill(EPhraseTrigger trigger, float delay)
+    private static void Clear()
     {
-        yield return new WaitForSeconds(delay);
-        _killPending = false;
-        if (ReferenceEquals(this, Local))
-            Play(trigger, requireCombat: false);
+        _player = null;
+        _local = null;
     }
-
-    internal void ShotAt(string shooter)
-    {
-        if (InCombat || shooter == _player.ProfileId || Fika.IsHumanPlayer(shooter))
-            return;
-
-        if (_timing.TryShotAt(Time.time))
-            Play(Settings.ShotAtTrigger.Value, requireCombat: false);
-    }
-
-    internal void Play(EPhraseTrigger trigger, bool requireCombat = true)
-    {
-        float now = Time.time;
-        if (_timing.CanPlay(now, requireCombat) && TrySpeak(trigger))
-            _timing.LastPlay = now;
-    }
-
-    // A confirmation replaces a ping and uses Fika's own cooldown.
-    internal bool TrySpeak(EPhraseTrigger trigger)
-        => Settings.Enabled.Value && trigger != EPhraseTrigger.None && _player.Speaker != null
-           && (!Settings.MultiplayerOnly.Value || Fika.IsMultiplayer())
-           && _player.Speaker.Play(trigger, _player.HealthStatus | ETagStatus.Combat, true, 200) != null;
 }

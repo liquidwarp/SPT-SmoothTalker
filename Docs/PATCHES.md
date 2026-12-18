@@ -15,7 +15,7 @@
 
 ## Playback
 
-[Voicelines](../Voicelines.cs) belongs to the living main player. World disposal clears the local reference. A replacement player starts with fresh [timers](../VoiceTiming.cs) and ping history.
+[Voicelines](../Voicelines.cs) connects the living main player to [VoicePlayback](../VoicePlayback.cs). It supplies Unity's clock and EFT's speaker and checks player identity and health at playback. World disposal clears the local reference. A replacement player starts with fresh cooldowns and ping history.
 
 - Combat Only applies to reloads, dry fire and credited kills. Kill Delay can exceed Combat Timeout. One delayed call can wait at a time. Playback checks the player again, including whether the same player is still alive.
 - The shared cooldown starts when EFT accepts a line. An unavailable voice bank, a busy speaker or a trigger set to `None` does not spend it.
@@ -24,7 +24,7 @@
 
 ## Fika
 
-[FikaCompat](../Compat/FikaCompat.cs) obtains the live human player list through the optional API. A living remote human is required when multiplayer-only mode is on. No Fika assembly reference is needed.
+[FikaCompat](../Compat/FikaCompat.cs) checks the optional API at startup. The player list is required for Fika integration. Spotting and confirmation each have their own compatibility check. If either check fails, the plugin logs a warning and skips the affected hooks. Solo sessions without Fika allocate no Fika state. Ping history is created on first use.
 
 | Target | Why this hook |
 | --- | --- |
@@ -36,7 +36,7 @@
 
 ## Verification
 
-Run `./build.ps1 -Test` with the desired `-SPTPath`. [NUnit](../Tests/VoicelineTests.cs) exercises the decisions with synthetic data. The [desktop CLR checks](../Tests/Test-PatchTargets.ps1) resolve the installed methods and hook arguments, check optional loading and validate the Fika API when present. Neither step launches Unity or installs the plugin.
+Run `./build.ps1 -Test` with the desired `-SPTPath`. [NUnit](../Tests/VoicelineTests.cs) drives the production playback methods and delayed-kill coroutine with a controlled clock and a simulated speaker. The [desktop CLR checks](../Tests/Test-PatchTargets.ps1) resolve the installed methods and hook arguments, check optional loading and validate the Fika API when present. Neither step launches Unity or installs the plugin.
 
 In a raid, verify these cases with the shared cooldown at zero so it cannot hide duplicate calls.
 

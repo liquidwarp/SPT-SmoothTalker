@@ -15,6 +15,6 @@ internal sealed class ReloadPatch : ModulePatch
     private static void Postfix(Reload __instance)
     {
         if (Settings.ReloadEnabled.Value)
-            Voicelines.For(__instance.Player)?.Play(Settings.ReloadTrigger.Value);
+            Voicelines.For(__instance.Player)?.TryPlayCombatLine(Settings.ReloadTrigger.Value);
     }
 }

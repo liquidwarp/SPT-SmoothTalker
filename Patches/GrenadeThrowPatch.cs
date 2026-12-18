@@ -15,6 +15,6 @@ internal sealed class GrenadeThrowPatch : ModulePatch
     private static void Postfix(Player.BaseGrenadeHandsController __instance, Grenade __result)
     {
         if (Settings.GrenadeEnabled.Value && __result != null)
-            Voicelines.For(__instance._player)?.Play(Settings.GrenadeTrigger.Value, requireCombat: false);
+            Voicelines.For(__instance._player)?.TryPlay(Settings.GrenadeTrigger.Value);
     }
 }

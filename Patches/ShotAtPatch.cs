@@ -16,7 +16,8 @@ internal sealed class ShotAtPatch : ModulePatch
     [PatchPostfix]
     private static void Postfix(Player ____player, Shot shot, Vector3 normal)
     {
-        if (Settings.Enabled.Value && Settings.ShotAtEnabled.Value && IsNearMiss(shot, normal))
+        if (Settings.Enabled.Value && Settings.ShotAtEnabled.Value && IsNearMiss(shot, normal)
+            && ____player != null && shot.PlayerProfileID != ____player.ProfileId)
             Voicelines.For(____player)?.ShotAt(shot.PlayerProfileID);
     }
 

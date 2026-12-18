@@ -1,42 +1,33 @@
 using System;
-using System.Reflection;
 using Comfort.Common;
 using EFT;
-using HarmonyLib;
 using UnityEngine;
 
 namespace SmoothTalker.Compat;
 
 internal static class FikaPing
 {
-    private static readonly Type Globals = AccessTools.TypeByName("Fika.Core.Main.Utils.FikaGlobals");
-    private static readonly FieldInfo Range = AccessTools.Field(Globals, "PingRange");
-    private static readonly FieldInfo Mask = AccessTools.Field(Globals, "PingMask");
-    private static readonly Type FreeCamera = AccessTools.TypeByName("Fika.Core.Main.FreeCamera.FreeCameraController");
-    private static readonly PropertyInfo Active = FreeCamera?.GetProperty("IsScriptActive");
-
     internal static bool BeforeSend(Player player, ref DateTime lastPingTime)
     {
         if (!Settings.Enabled.Value || !Settings.PingSuppressionEnabled.Value)
             return true;
 
         var voice = Voicelines.For(player);
-        if (voice == null || !voice.Fika.Pings.Prune(Time.time))
+        var pings = voice?.Fika?.Pings;
+        float now = Time.time;
+        if (pings == null || !pings.HasActivePings(now))
             return true;
 
         try
         {
-            // Only duplicate Fika's ray when there is a marker we could confirm.
-            // A spectator camera has a different origin. Leave its pings alone.
-            if (Range == null || Mask == null || Active == null)
+            // Fika uses a different aim ray in spectator mode. Leave those pings alone.
+            if (FikaCompat.FreeCameraActive(Singleton<GameWorld>.Instance))
                 return true;
 
-            var camera = Singleton<GameWorld>.Instance.GetComponent(FreeCamera);
-            if (camera != null && (bool)Active.GetValue(camera))
+            if (!Physics.Raycast(SourceRay(player), out var hit, FikaCompat.PingRange, FikaCompat.PingMask))
                 return true;
 
-            if (!Physics.Raycast(SourceRay(player), out var hit, (int)Range.GetValue(null), (int)Mask.GetValue(null))
-                || !voice.Fika.Pings.HasNearby(hit.point) || !voice.TrySpeak(Settings.PingSuppressionTrigger.Value))
+            if (!pings.HasNearby(hit.point, now) || !voice.TryConfirmPing())
                 return true;
 
             lastPingTime = DateTime.Now;

@@ -54,6 +54,7 @@ $config = [IO.Path]::GetTempFileName()
 try {
     [BepInEx.Paths].GetProperty('BepInExConfigPath').SetValue($null, $config)
     $compat = $mod.GetType('SmoothTalker.Compat.FikaCompat', $true)
+    $mod.GetType('SmoothTalker.Plugin').GetProperty('LogSource', $flags).SetValue($null, [BepInEx.Logging.ManualLogSource]::new('SmoothTalker.Tests'))
     $init = $compat.GetMethod('Init', $flags)
     if ($init.Invoke($null, $null)) { throw 'Enabled Fika integration without Fika' }
     Write-Output 'PASS  Loaded without Fika'
@@ -75,10 +76,8 @@ try {
     if (!$init.Invoke($null, $null)) { throw 'Failed to detect Fika' }
     $stats = $fika.GetType('Fika.Core.Main.ClientClasses.ClientStatisticsManager', $true)
     if ($stats.GetMethod('OnEnemyKill').DeclaringType -ne [EFT.BaseStatisticsManager]) { throw 'Fika changed kill handling' }
-    $globals = $fika.GetType('Fika.Core.Main.Utils.FikaGlobals', $true)
-    $camera = $fika.GetType('Fika.Core.Main.FreeCamera.FreeCameraController', $true)
-    if ($globals.GetField('PingRange').FieldType -ne [int] -or $globals.GetField('PingMask').FieldType -ne [int] -or
-        $camera.GetProperty('IsScriptActive').PropertyType -ne [bool]) { throw 'Unexpected Fika ping API' }
+    if (!$compat.GetProperty('PlayerPing', $flags).GetValue($null)) { throw 'Fika spotting is disabled' }
+    if (!$compat.GetProperty('ReceivePing', $flags).GetValue($null)) { throw 'Fika confirmation is disabled' }
     Assert-Patch PlayerPingPatch ($fika.GetType('Fika.Core.Main.Factories.PingFactory+PlayerPing', $true)) Initialize
     Assert-Patch ReceivePingPatch ($fika.GetType('Fika.Core.Main.Factories.PingFactory', $true)) ReceivePing
     foreach ($side in 'Client', 'Server') {

@@ -4,15 +4,24 @@ using System.Reflection;
 using BepInEx.Bootstrap;
 using EFT;
 using HarmonyLib;
+using UnityEngine;
 
 namespace SmoothTalker.Compat;
 
 internal sealed class FikaCompat
 {
-    public const string Guid = "com.fika.core";
+    internal const string Guid = "com.fika.core";
 
     private static MethodInfo _tryGetCoopHandler;
     private static PropertyInfo _humanPlayers;
+    private static FieldInfo _range;
+    private static FieldInfo _mask;
+    private static PropertyInfo _cameraActive;
+
+    internal static MethodInfo PlayerPing { get; private set; }
+    internal static MethodInfo ReceivePing { get; private set; }
+    internal static MethodInfo ClientSendPing { get; private set; }
+    internal static MethodInfo ServerSendPing { get; private set; }
 
     internal static bool Init()
     {
@@ -20,42 +29,113 @@ internal sealed class FikaCompat
             return false;
 
         var handler = AccessTools.TypeByName("Fika.Core.Main.Components.CoopHandler");
-        _tryGetCoopHandler = handler?.GetMethod("TryGetCoopHandler", BindingFlags.Public | BindingFlags.Static);
-        _humanPlayers = handler?.GetProperty("HumanPlayers");
-        if (_tryGetCoopHandler != null && typeof(IReadOnlyList<Player>).IsAssignableFrom(_humanPlayers?.PropertyType))
-            return true;
-
-        Plugin.LogSource.LogWarning("Fika player list unavailable. Fika integration is disabled.");
-        return false;
-    }
-
-    // CoopHandler keeps one live list for joins and extractions. Only retain it for this raid.
-    private IReadOnlyList<Player> _players;
-    internal readonly PingHistory Pings = new();
-
-    private IReadOnlyList<Player> Players
-    {
-        get
+        var lookup = handler?.GetMethod("TryGetCoopHandler", BindingFlags.Public | BindingFlags.Static,
+            null, [handler.MakeByRefType()], null);
+        var humans = handler?.GetProperty("HumanPlayers", BindingFlags.Public | BindingFlags.Instance);
+        if (lookup?.ReturnType != typeof(bool) || !lookup.GetParameters()[0].IsOut
+            || humans?.GetMethod == null || !typeof(IReadOnlyList<Player>).IsAssignableFrom(humans.PropertyType))
         {
-            if (_players != null || _tryGetCoopHandler == null || _humanPlayers == null)
-                return _players;
-            try
-            {
-                object[] args = [null];
-                if ((bool)_tryGetCoopHandler.Invoke(null, args) && args[0] != null)
-                    _players = _humanPlayers.GetValue(args[0]) as IReadOnlyList<Player>;
-            }
-            catch (Exception ex)
-            {
-                Plugin.LogSource.LogDebug($"Could not read Fika players ({ex.GetType().Name}).");
-            }
-            return _players;
+            Plugin.LogSource.LogWarning("Fika player list unavailable. Fika integration is disabled.");
+            return false;
         }
+
+        _tryGetCoopHandler = lookup;
+        _humanPlayers = humans;
+
+        var assembly = handler.Assembly;
+        var factory = assembly.GetType("Fika.Core.Main.Factories.PingFactory");
+        var marker = factory?.GetNestedType("PlayerPing");
+        PlayerPing = marker?.GetMethod("Initialize", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly,
+            null, [typeof(Vector3).MakeByRefType(), typeof(object), typeof(Color)], null);
+        if (PlayerPing?.ReturnType != typeof(void) || PlayerPing.GetParameters()[1].Name != "userObject")
+        {
+            PlayerPing = null;
+            Plugin.LogSource.LogWarning("Fika PlayerPing.Initialize changed. Enemy spotting is disabled.");
+        }
+
+        if (!ResolveConfirmation(assembly, factory))
+        {
+            ReceivePing = null;
+            Plugin.LogSource.LogWarning("Fika ping API changed. Ping confirmation is disabled.");
+        }
+        return true;
     }
 
-    internal bool IsMultiplayer()
+    private static bool ResolveConfirmation(Assembly assembly, Type factory)
     {
-        var players = Players;
+        var pingType = factory?.GetNestedType("EPingType");
+        if (pingType == null)
+            return false;
+
+        ReceivePing = factory.GetMethod("ReceivePing", BindingFlags.Public | BindingFlags.Static,
+            null, [typeof(Vector3), pingType, typeof(Color), typeof(string), typeof(string)], null);
+        ClientSendPing = Sender(assembly.GetType("Fika.Core.Main.PacketHandlers.ClientPacketSender"));
+        ServerSendPing = Sender(assembly.GetType("Fika.Core.Main.PacketHandlers.ServerPacketSender"));
+
+        var globals = assembly.GetType("Fika.Core.Main.Utils.FikaGlobals");
+        _range = globals?.GetField("PingRange", BindingFlags.Public | BindingFlags.Static);
+        _mask = globals?.GetField("PingMask", BindingFlags.Public | BindingFlags.Static);
+        var camera = assembly.GetType("Fika.Core.Main.FreeCamera.FreeCameraController");
+        _cameraActive = camera?.GetProperty("IsScriptActive", BindingFlags.Public | BindingFlags.Instance);
+
+        return ReceivePing?.ReturnType == typeof(void) && ReceivePing.GetParameters()[0].Name == "location"
+            && ClientSendPing != null && ServerSendPing != null
+            && _range?.FieldType == typeof(int) && _mask?.FieldType == typeof(int)
+            && typeof(Component).IsAssignableFrom(camera) && _cameraActive?.GetMethod?.ReturnType == typeof(bool);
+    }
+
+    private static MethodInfo Sender(Type type)
+    {
+        const BindingFlags flags = BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly;
+        if (type == null || !typeof(Player).IsAssignableFrom(type.GetField("_player", flags)?.FieldType)
+            || type.GetField("_lastPingTime", flags)?.FieldType != typeof(DateTime))
+            return null;
+
+        var method = type.GetMethod("SendPing", flags, null, Type.EmptyTypes, null);
+        return method?.ReturnType == typeof(void) ? method : null;
+    }
+
+    // Only read Unity-backed values in a running raid.
+    internal static int PingRange => (int)_range.GetValue(null);
+    internal static int PingMask => (int)_mask.GetValue(null);
+
+    internal static bool FreeCameraActive(GameWorld world)
+    {
+        var camera = world.GetComponent(_cameraActive.DeclaringType);
+        return camera != null && (bool)_cameraActive.GetValue(camera);
+    }
+
+    private FikaCompat() { }
+
+    internal static FikaCompat Create() => _tryGetCoopHandler == null ? null : new FikaCompat();
+
+    private PingHistory _pings;
+    internal PingHistory Pings => _pings ??= new PingHistory();
+
+    // CoopHandler maintains one live list through joins and extractions.
+    private IReadOnlyList<Player> _players;
+
+    private IReadOnlyList<Player> GetPlayers()
+    {
+        if (_players != null)
+            return _players;
+
+        try
+        {
+            object[] args = [null];
+            if ((bool)_tryGetCoopHandler.Invoke(null, args) && args[0] != null)
+                _players = (IReadOnlyList<Player>)_humanPlayers.GetValue(args[0]);
+        }
+        catch (Exception ex)
+        {
+            Plugin.LogSource.LogDebug($"Could not read Fika players ({ex.GetType().Name}).");
+        }
+        return _players;
+    }
+
+    internal bool HasLivingTeammate()
+    {
+        var players = GetPlayers();
         if (players == null)
             return false;
 
@@ -70,7 +150,7 @@ internal sealed class FikaCompat
 
     internal bool IsHumanPlayer(string profileId)
     {
-        var players = Players;
+        var players = GetPlayers();
         if (players == null)
             return false;
 
