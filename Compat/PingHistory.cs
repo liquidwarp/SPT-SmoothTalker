@@ -1,5 +1,5 @@
 using System.Collections.Generic;
-using UnityEngine;
+using System.Numerics;
 
 namespace SmoothTalker.Compat;
 
@@ -30,7 +30,7 @@ internal sealed class PingHistory
     {
         float radius = Settings.PingSuppressionRadius.Value;
         foreach (var ping in _pings)
-            if (ping.Expiry > now && (point - ping.Position).sqrMagnitude <= radius * radius)
+            if (ping.Expiry > now && Vector3.DistanceSquared(point, ping.Position) <= radius * radius)
                 return true;
         return false;
     }

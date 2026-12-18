@@ -3,7 +3,7 @@ using EFT;
 using EFT.Ballistics;
 using EFT.InventoryLogic;
 using HarmonyLib;
-using SPT.Reflection.Patching;
+using SPTushonka.Reflection.Patching;
 using UnityEngine;
 
 namespace SmoothTalker.Patches;
@@ -14,18 +14,40 @@ internal sealed class ShotAtPatch : ModulePatch
         => AccessTools.DeclaredMethod(typeof(FlyingBulletSoundPlayer), nameof(FlyingBulletSoundPlayer.PlaySound));
 
     [PatchPostfix]
-    private static void Postfix(Player ____player, Shot shot, Vector3 normal)
+    private static void Postfix(FlyingBulletSoundPlayer __instance, Shot shot, Vector3 normal)
     {
-        if (Settings.Enabled.Value && Settings.ShotAtEnabled.Value && IsNearMiss(shot, normal)
-            && ____player != null && shot.PlayerProfileID != ____player.ProfileId)
-            Voicelines.For(____player)?.ShotAt(shot.PlayerProfileID);
+        if (!Settings.Enabled.Value || !Settings.ShotAtEnabled.Value || shot == null || !InRange(normal.sqrMagnitude))
+            return;
+
+        Player player = __instance._player;
+        int shooter = shot.PlayerRaidId;
+        if (player == null || shooter == player.RaidId || !IsNearMiss(new ShotDetails(shot)))
+            return;
+
+        Voicelines.For(player)?.ShotAt(shooter);
     }
 
-    internal static bool IsNearMiss(Shot shot, Vector3 normal)
+    internal interface IShotDetails
+    {
+        bool GrenadeAmmo { get; }
+        bool GrenadeWeapon { get; }
+        bool HitBody { get; }
+    }
+
+    // Keep native reads lazy. The struct constraint avoids boxing on each shot.
+    private readonly struct ShotDetails(Shot shot) : IShotDetails
+    {
+        public bool GrenadeAmmo => shot.Ammo is ThrowWeap;
+        public bool GrenadeWeapon => shot.Weapon is ThrowWeap;
+        public bool HitBody => shot.HittedBallisticCollider is BodyPartCollider;
+    }
+
+    internal static bool IsNearMiss<T>(T shot) where T : struct, IShotDetails
+        => !shot.GrenadeAmmo && !shot.GrenadeWeapon && !shot.HitBody;
+
+    internal static bool InRange(float distanceSquared)
     {
         float range = Settings.ShotAtMaxDistance.Value;
-        return shot != null && normal.sqrMagnitude <= range * range
-            && shot.Ammo is not ThrowWeap && shot.Weapon is not ThrowWeap
-            && shot.HittedBallisticCollider is not BodyPartCollider;
+        return distanceSquared <= range * range;
     }
 }

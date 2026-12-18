@@ -1,21 +1,21 @@
 # SmoothTalker patches
 
-[Plugin.cs](../Plugin.cs) registers six EFT hooks and four optional Fika hooks through SPT's `ModulePatch`. The targets below were checked against EFT 0.16.9.5-40743 and Fika 2.4.6.
+[Plugin.cs](../Plugin.cs) registers six EFT hooks automatically through SPT's `PatchManager`. The four optional Fika hooks use `[IgnoreAutoPatch]` and are enabled only after their targets resolve. The reference client is SPT 5.0 BE `64eb88e` (EFT 1.3.5.1-48982). Fika signatures were checked against the `dev-5.0` source at `f34715a2`.
 
 ## EFT
 
 | Target | Why this hook |
 | --- | --- |
-| [`Player.FirearmController.InitiateShot` prefix](../Patches/ShotFiredPatch.cs) | Starts the combat window before projectile processing, once per shot even for buckshot. Fika calls the base method. |
+| [`Player.FirearmController.InitiateShot` prefix](../Patches/ShotFiredPatch.cs) | Starts the combat window before projectile processing, once per shot even for buckshot. Both `Shot` and `LauncherShot` call this helper directly. |
 | [`BaseStatisticsManager.OnEnemyKill` postfix](../Patches/OnKillPatch.cs) | EFT has already checked the aggressor and rejected duplicate reports. Both local and Fika statistics managers inherit this method. The manager identifies the killer and the argument supplies the victim's role. |
 | [`Player.FirearmController.BaseReloadOperation.Start(Callback)` postfix](../Patches/ReloadPatch.cs) | Runs once when a reload starts. Normal and quick magazine changes, internal magazines, cylinders and single/multi-barrel reloads share this path. The controller's `ReloadMag` can return early and Fika overrides it. |
 | [`Player.FirearmController.DryShot` postfix](../Patches/DryShotPatch.cs) | Empty chambers, revolvers and underbarrel dry fire reach this method. Ignore weapon malfunctions. Fika calls the base method. |
-| [`Player.BaseGrenadeHandsController.CreateAndRegisterGrenade` postfix](../Patches/GrenadeThrowPatch.cs) | High, low and quick throws converge here after a successful inventory operation. Pulling the pin or cancelling a throw never creates a grenade. |
-| [`FlyingBulletSoundPlayer.PlaySound` postfix](../Patches/ShotAtPatch.cs) | Provides both the shot and its offset from the camera. Later vignette code loses the shooter. Use the configured radius and exclude body hits, thrown grenade fragments, the local player and Fika humans. A call does not guarantee that EFT rendered a vignette. |
+| [`Player.BaseGrenadeHandsController.CreateAndRegisterGrenade` postfix](../Patches/GrenadeThrowPatch.cs) | High, low and quick throws converge here after a successful inventory operation. Despite `CallerCount(0)`, the native `ThrowGrenade` calls this method at RVA `0x7C2739` on this build. Cancelling a throw never creates a grenade. |
+| [`FlyingBulletSoundPlayer.PlaySound` postfix](../Patches/ShotAtPatch.cs) | Read the listener from `__instance._player` and compare `shot.PlayerRaidId` with the `RaidId` of each player. The normal gives the offset from the camera. Later vignette code loses the shooter. Use the configured radius and exclude body hits, thrown grenade fragments, the local player and Fika humans. A call does not guarantee that EFT rendered a vignette. |
 
 ## Playback
 
-[Voicelines](../Voicelines.cs) connects the living main player to [VoicePlayback](../VoicePlayback.cs). It supplies Unity's clock and EFT's speaker and checks player identity and health at playback. World disposal clears the local reference. A replacement player starts with fresh cooldowns and ping history.
+[Voicelines](../Voicelines.cs) connects the living main player to [VoicePlayback](../VoicePlayback.cs). It supplies Unity's clock and EFT's speaker and checks player identity and health at playback. Unity equality keeps the same state for different managed wrappers of a single player. World disposal clears the local reference. A replacement player starts with fresh cooldowns and ping history.
 
 - Combat Only applies to reloads, dry fire and credited kills. Kill Delay can exceed Combat Timeout. One delayed call can wait at a time. Playback checks the player again, including whether the same player is still alive.
 - The shared cooldown starts when EFT accepts a line. An unavailable voice bank, a busy speaker or a trigger set to `None` does not spend it.
@@ -36,11 +36,12 @@
 
 ## Verification
 
-Run `./build.ps1 -Test` with the desired `-SPTPath`. [NUnit](../Tests/VoicelineTests.cs) drives the production playback methods and delayed-kill coroutine with a controlled clock and a simulated speaker. The [desktop CLR checks](../Tests/Test-PatchTargets.ps1) resolve the installed methods and hook arguments, check optional loading and validate the Fika API when present. Neither step launches Unity or installs the plugin.
+Run `./build.ps1 -Test` with the desired `-SPTPath`. [NUnit](../Tests/VoicelineTests.cs) drives the production playback methods and delayed-kill coroutine with a controlled clock and a simulated speaker. The [compatibility tests](../Tests/ClientCompatibilityTests.cs) resolve all six targets against the installed wrappers, check for native method pointer fields and verify the hook arguments. They also check optional registration and validate Fika when `Fika.Core.dll` is installed. These tests run without launching Unity or installing the plugin.
 
 In a raid, verify these cases with the shared cooldown at zero so it cannot hide duplicate calls.
 
-1. Try a blocked reload, a quick reload and a loose-round reload. Cancel a prepared grenade, then throw high and low. Expect one call per completed throw or started reload.
+1. Fire before testing reloads or turn off Combat Only. Try a blocked reload, a quick reload and a loose-round reload. Cancel a prepared grenade, then throw high and low. Expect one call per completed throw or started reload.
 2. Set Kill Delay above Combat Timeout. Kill once in combat, then wait without firing. Repeat and die before playback. Only the first case should speak.
 3. With a Fika host and a joining client, mark a bot and a teammate. Confirm a marker inside its radius and repeat after expiry. A successful confirmation should produce one line and no new marker. Disable the mod or select `None` and verify the marker goes through.
-4. Check that the other client hears the line. Extract and start another raid to verify fresh cooldowns and marker history.
+4. Outside combat, check for one Shot At call on a nearby miss. Self shots, body hits, grenade fragments and shots from teammates should stay silent.
+5. Check that the other client hears the line. Extract and start another raid to verify fresh cooldowns and marker history.

@@ -1,18 +1,18 @@
 using System;
 using System.Collections;
 using SmoothTalker.Compat;
-using UnityEngine;
 
 namespace SmoothTalker;
 
-// One player's decisions. The game supplies the clock and the speaker.
-internal sealed class VoicePlayback(Func<float> clock, Func<EPhraseTrigger, bool> speak)
+// Keep Unity time, speech and coroutine waits at the game boundary.
+internal sealed class VoicePlayback(Func<float> clock, Func<EPhraseTrigger, bool> speak,
+    Func<float, object> wait, FikaCompat fika = null)
 {
     private float _lastShot = float.NegativeInfinity;
     private float _lastPlay = float.NegativeInfinity;
     private float _nextShotAt;
     private bool _killPending;
-    internal readonly FikaCompat Fika = FikaCompat.Create();
+    internal readonly FikaCompat Fika = fika;
 
     internal bool InCombat => clock() - _lastShot <= Settings.CombatTimeout.Value;
     private bool CombatAllowed => !Settings.CombatOnly.Value || InCombat;
@@ -59,12 +59,12 @@ internal sealed class VoicePlayback(Func<float> clock, Func<EPhraseTrigger, bool
 
     private IEnumerator DelayedKill(EPhraseTrigger trigger, float delay)
     {
-        yield return new WaitForSeconds(delay);
+        yield return wait(delay);
         _killPending = false;
         TryPlay(trigger);
     }
 
-    internal void ShotAt(string shooterId)
+    internal void ShotAt(int shooterId)
     {
         if (!Settings.Enabled.Value || !Settings.ShotAtEnabled.Value || InCombat || Fika?.IsHumanPlayer(shooterId) == true)
             return;
@@ -77,7 +77,7 @@ internal sealed class VoicePlayback(Func<float> clock, Func<EPhraseTrigger, bool
             TryPlay(Settings.ShotAtTrigger.Value);
     }
 
-    internal void EnemySpotted(string targetId)
+    internal void EnemySpotted(int targetId)
     {
         if (!Settings.EnemySpottedEnabled.Value || (Settings.EnemySpottedOutOfCombatOnly.Value && InCombat)
             || Fika?.IsHumanPlayer(targetId) == true)

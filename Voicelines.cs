@@ -1,16 +1,25 @@
 using Comfort.Common;
 using EFT;
+using SmoothTalker.Compat;
 using UnityEngine;
 
 namespace SmoothTalker;
 
 internal static class Voicelines
 {
+    // Play takes this native nullable by value. Reuse its wrapper across calls.
+    private static readonly Il2CppSystem.Nullable<int> Importance = 200;
     private static Player _player;
     private static VoicePlayback _local;
 
-    private static Player MainPlayer => Singleton<GameWorld>.Instantiated
-        ? Singleton<GameWorld>.Instance.MainPlayer : null;
+    private static Player MainPlayer
+    {
+        get
+        {
+            var world = Singleton<GameWorld>.Instance;
+            return world != null ? world.MainPlayer : null;
+        }
+    }
 
     internal static VoicePlayback Local => For(MainPlayer);
 
@@ -19,15 +28,15 @@ internal static class Voicelines
         if (!IsCurrent(player))
             return null;
 
-        if (!ReferenceEquals(_player, player))
+        if (_player != player)
             Bind(player);
 
         return _local;
     }
 
+    // Unity equality compares the native players, even through different managed wrappers.
     private static bool IsCurrent(Player player)
-        => player != null && player.IsYourPlayer && ReferenceEquals(player, MainPlayer)
-           && player.HealthController?.IsAlive == true;
+        => player != null && player.IsYourPlayer && player == MainPlayer && player.HealthController?.IsAlive == true;
 
     private static void Bind(Player player)
     {
@@ -35,13 +44,14 @@ internal static class Voicelines
             GameWorld.OnDispose += Clear;
 
         _player = player;
-        _local = new VoicePlayback(static () => Time.time, Speak);
+        _local = new VoicePlayback(static () => Time.time, Speak, static seconds => new WaitForSeconds(seconds),
+            FikaCompat.Create());
 
         // A delayed kill may resume after death or after the local player has changed.
         bool Speak(EPhraseTrigger trigger)
-            => ReferenceEquals(player, _player) && IsCurrent(player) && player.Speaker != null
-               && player.Speaker.Play(trigger, player.HealthStatus | ETagStatus.Combat,
-                   demand: true, importance: 200) != null;
+            => player == _player && IsCurrent(player) && player.Speaker is { } speaker
+               && speaker.Play(trigger, player.HealthStatus | ETagStatus.Combat,
+                   demand: true, importance: Importance) != null;
     }
 
     private static void Clear()

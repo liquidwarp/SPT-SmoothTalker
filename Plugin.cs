@@ -1,30 +1,27 @@
 using BepInEx;
 using BepInEx.Logging;
+using BepInEx.Unity.IL2CPP;
 using SmoothTalker.Compat;
-using SmoothTalker.Patches;
+using SPTushonka.Reflection.Patching;
 
 namespace SmoothTalker;
 
 [BepInPlugin(MyModInfo.MOD_GUID, MyModInfo.MOD_NAME, MyModInfo.MOD_VERSION)]
-[BepInDependency("com.SPT.custom", MyModInfo.CLIENT_SPT_VERSION)]
+[BepInDependency("com.sptushonka.custom", MyModInfo.CLIENT_SPT_VERSION)]
 [BepInDependency(FikaCompat.Guid, BepInDependency.DependencyFlags.SoftDependency)]
-public sealed class Plugin : BaseUnityPlugin
+public sealed class Plugin : BasePlugin
 {
     internal static ManualLogSource LogSource { get; private set; }
 
-    private void Awake()
+    public override void Load()
     {
-        LogSource = Logger;
+        LogSource = Log;
         Settings.Init(Config);
 
-        new ShotFiredPatch().Enable();
-        new OnKillPatch().Enable();
-        new ReloadPatch().Enable();
-        new DryShotPatch().Enable();
-        new GrenadeThrowPatch().Enable();
-        new ShotAtPatch().Enable();
+        new PatchManager(this, autoPatch: true).EnablePatches();
 
-        if (!FikaCompat.Init())
+        if (!IL2CPPChainloader.Instance.Plugins.TryGetValue(FikaCompat.Guid, out var fika)
+            || fika.Instance == null || !FikaCompat.Init(fika.Instance.GetType().Assembly))
             return;
 
         if (FikaCompat.PlayerPing != null)

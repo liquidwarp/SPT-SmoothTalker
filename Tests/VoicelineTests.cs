@@ -1,12 +1,9 @@
-using System.Runtime.CompilerServices;
+using System.Numerics;
 using BepInEx.Configuration;
 using EFT;
-using EFT.Ballistics;
-using EFT.InventoryLogic;
 using NUnit.Framework;
 using SmoothTalker.Compat;
 using SmoothTalker.Patches;
-using UnityEngine;
 
 namespace SmoothTalker.Tests;
 
@@ -30,7 +27,7 @@ public sealed class VoicelineTests
         {
             _spoken.Add(trigger);
             return true;
-        });
+        }, seconds => seconds);
     }
 
     [Test]
@@ -67,7 +64,7 @@ public sealed class VoicelineTests
         _voice.MarkShotFired();
         var pending = _voice.Kill(EPhraseTrigger.EnemyDown);
         Assert.That(pending.MoveNext(), Is.True);
-        Assert.That(pending.Current, Is.TypeOf<WaitForSeconds>());
+        Assert.That(pending.Current, Is.EqualTo(6f));
         Assert.That(_voice.Kill(EPhraseTrigger.ScavDown), Is.Null);
         Assert.That(_spoken, Is.Empty);
 
@@ -135,7 +132,7 @@ public sealed class VoicelineTests
     [Test]
     public void RejectedLinesSpendNoCooldownAndCannotReplaceAPing()
     {
-        var voice = new VoicePlayback(() => _now, trigger => trigger == EPhraseTrigger.OnGrenade);
+        var voice = new VoicePlayback(() => _now, trigger => trigger == EPhraseTrigger.OnGrenade, seconds => seconds);
         Assert.That(voice.TryPlay(EPhraseTrigger.OnWeaponReload), Is.False);
         Assert.That(voice.TryConfirmPing(), Is.False);
         Assert.That(voice.TryPlay(EPhraseTrigger.OnGrenade), Is.True);
@@ -155,9 +152,8 @@ public sealed class VoicelineTests
     }
 
     [Test]
-    public void SoloDoesNotAllocateFikaStateOrPassTheMultiplayerCheck()
+    public void MultiplayerOnlyBlocksVoiceAndConfirmationsWithoutFika()
     {
-        Assert.That(_voice.Fika, Is.Null);
         Settings.MultiplayerOnly.Value = true;
         Assert.That(_voice.TryPlay(EPhraseTrigger.OnGrenade), Is.False);
         Assert.That(_voice.TryConfirmPing(), Is.False);
@@ -167,15 +163,15 @@ public sealed class VoicelineTests
     [Test]
     public void RepeatedNearMissesExtendOnlyTheirOwnCooldown()
     {
-        _voice.ShotAt("bot");
+        _voice.ShotAt(42);
         _now = 19;
-        _voice.ShotAt("bot");
+        _voice.ShotAt(42);
         _now = 20;
-        _voice.ShotAt("bot");
+        _voice.ShotAt(42);
         _now = 21;
         Assert.That(_voice.TryPlay(EPhraseTrigger.OnGrenade), Is.True);
         _now = 40;
-        _voice.ShotAt("bot");
+        _voice.ShotAt(42);
         Assert.That(_spoken, Is.EqualTo(new[] { EPhraseTrigger.Spreadout, EPhraseTrigger.OnGrenade, EPhraseTrigger.Spreadout }));
     }
 
@@ -184,33 +180,33 @@ public sealed class VoicelineTests
     {
         _voice.MarkShotFired();
         Settings.CombatOnly.Value = false;
-        _voice.ShotAt("bot");
-        _voice.EnemySpotted("bot");
+        _voice.ShotAt(42);
+        _voice.EnemySpotted(42);
         Assert.That(_spoken, Is.Empty);
         Settings.EnemySpottedOutOfCombatOnly.Value = false;
-        _voice.EnemySpotted("bot");
+        _voice.EnemySpotted(42);
         _now = 5;
-        _voice.ShotAt("bot");
+        _voice.ShotAt(42);
         Assert.That(_spoken, Is.EqualTo(new[] { EPhraseTrigger.OnRepeatedContact, EPhraseTrigger.Spreadout }));
     }
 
     [Test]
-    public void NearMissIncludesTheConfiguredBoundaryAndExcludesBodyHits()
+    public void NearMissIncludesTheConfiguredBoundary()
     {
-        var shot = new Shot();
-        Assert.That(ShotAtPatch.IsNearMiss(shot, new Vector3(3, 4, 0)), Is.True);
-        Assert.That(ShotAtPatch.IsNearMiss(shot, new Vector3(3, 4, 1)), Is.False);
-        shot.HittedBallisticCollider = (BodyPartCollider)RuntimeHelpers.GetUninitializedObject(typeof(BodyPartCollider));
-        Assert.That(ShotAtPatch.IsNearMiss(shot, new Vector3(1, 0, 0)), Is.False);
+        Assert.That(ShotAtPatch.InRange(25f), Is.True);
+        Assert.That(ShotAtPatch.InRange(26f), Is.False);
     }
 
+    private readonly record struct ShotDetails(bool GrenadeAmmo = false, bool GrenadeWeapon = false,
+        bool HitBody = false) : ShotAtPatch.IShotDetails;
+
     [Test]
-    public void GrenadeFragmentsAreExcludedFromEitherShotField()
+    public void NearMissExcludesBodyHitsAndGrenadeFragmentsFromEitherField()
     {
-        var grenade = (ThrowWeap)RuntimeHelpers.GetUninitializedObject(typeof(ThrowWeap));
-        var offset = new Vector3(1, 0, 0);
-        Assert.That(ShotAtPatch.IsNearMiss(new Shot { Ammo = grenade }, offset), Is.False);
-        Assert.That(ShotAtPatch.IsNearMiss(new Shot { Weapon = grenade }, offset), Is.False);
+        Assert.That(ShotAtPatch.IsNearMiss(new ShotDetails()), Is.True);
+        Assert.That(ShotAtPatch.IsNearMiss(new ShotDetails(HitBody: true)), Is.False);
+        Assert.That(ShotAtPatch.IsNearMiss(new ShotDetails(GrenadeAmmo: true)), Is.False);
+        Assert.That(ShotAtPatch.IsNearMiss(new ShotDetails(GrenadeWeapon: true)), Is.False);
     }
 
     [TestCase(WildSpawnType.pmcBEAR, EPhraseTrigger.EnemyDown)]

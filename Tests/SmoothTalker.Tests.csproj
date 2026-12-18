@@ -3,20 +3,23 @@
         <TargetFramework>net10.0</TargetFramework>
         <ImplicitUsings>enable</ImplicitUsings>
         <IsTestProject>true</IsTestProject>
-        <IsPackable>false</IsPackable>
         <ImportDirectoryBuildTargets>false</ImportDirectoryBuildTargets>
+        <IsPackable>false</IsPackable>
         <GenerateDependencyFile>true</GenerateDependencyFile>
-        <ManagedDir>$(SPTPath)\EscapeFromTarkov_Data\Managed</ManagedDir>
     </PropertyGroup>
-
     <ItemGroup>
         <ProjectReference Include="..\SmoothTalker.csproj" />
+        <Reference Include="$(SPTPath)\BepInEx\core\Il2CppInterop.Common.dll" Private="false" />
+        <Reference Include="$(SPTPath)\BepInEx\core\BepInEx.Core.dll" />
+        <Reference Include="$(SPTPath)\BepInEx\core\Il2CppInterop.Runtime.dll" />
+        <Reference Include="$(SPTPath)\BepInEx\interop\Assembly-CSharp.dll" />
+        <Reference Include="$(SPTPath)\BepInEx\interop\Il2Cppmscorlib.dll" />
+        <Reference Include="$(SPTPath)\BepInEx\interop\UnityEngine.CoreModule.dll" />
+        <Reference Include="$(SPTPath)\BepInEx\interop\PlayerEnums.dll" />
+        <Reference Include="$(SPTPath)\BepInEx\plugins\sptushonka\SPTushonka.Reflection.dll" />
+        <RuntimeHostConfigurationOption Include="SPTPath" Value="$(SPTPath)" />
         <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.14.1" />
         <PackageReference Include="NUnit" Version="4.3.2" />
         <PackageReference Include="NUnit3TestAdapter" Version="5.0.0" />
-        <Reference Include="$(ManagedDir)\Assembly-CSharp.dll" />
-        <Reference Include="$(ManagedDir)\UnityEngine.CoreModule.dll" />
-        <Reference Include="$(SPTPath)\BepInEx\core\BepInEx.dll" />
-        <Reference Include="$(SPTPath)\BepInEx\plugins\spt\spt-reflection.dll" />
     </ItemGroup>
 </Project>

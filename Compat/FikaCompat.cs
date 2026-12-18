@@ -1,9 +1,8 @@
 using System;
 using System.Collections.Generic;
 using System.Reflection;
-using BepInEx.Bootstrap;
 using EFT;
-using HarmonyLib;
+using Il2CppInterop.Runtime;
 using UnityEngine;
 
 namespace SmoothTalker.Compat;
@@ -25,26 +24,22 @@ internal sealed class FikaCompat
     internal static MethodInfo ClientSendPing { get; private set; }
     internal static MethodInfo ServerSendPing { get; private set; }
 
-    internal static bool Init()
+    internal static bool Init(Assembly assembly)
     {
-        if (!Chainloader.PluginInfos.ContainsKey(Guid))
-            return false;
-
-        var handler = AccessTools.TypeByName("Fika.Core.Main.Components.CoopHandler");
+        var handler = assembly.GetType("Fika.Core.Main.Components.CoopHandler");
         var lookup = handler?.GetMethod("TryGetCoopHandler", BindingFlags.Public | BindingFlags.Static,
             null, [handler.MakeByRefType()], null);
         var humans = handler?.GetProperty("HumanPlayers", BindingFlags.Public | BindingFlags.Instance);
         if (lookup?.ReturnType != typeof(bool) || !lookup.GetParameters()[0].IsOut
             || humans?.GetMethod == null || !typeof(IReadOnlyList<Player>).IsAssignableFrom(humans.PropertyType))
         {
-            Plugin.LogSource.LogWarning("Fika player list unavailable. Fika integration is disabled.");
+            Plugin.LogSource?.LogWarning("Fika player list unavailable. Fika integration is disabled.");
             return false;
         }
 
         _tryGetCoopHandler = lookup;
         _humanPlayers = humans;
 
-        var assembly = handler.Assembly;
         var factory = assembly.GetType("Fika.Core.Main.Factories.PingFactory");
         var marker = factory?.GetNestedType("PlayerPing");
         PlayerPing = marker?.GetMethod("Initialize", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly,
@@ -52,13 +47,13 @@ internal sealed class FikaCompat
         if (PlayerPing?.ReturnType != typeof(void) || PlayerPing.GetParameters()[1].Name != "userObject")
         {
             PlayerPing = null;
-            Plugin.LogSource.LogWarning("Fika PlayerPing.Initialize changed. Enemy spotting is disabled.");
+            Plugin.LogSource?.LogWarning("Fika PlayerPing.Initialize changed. Enemy spotting is disabled.");
         }
 
         if (!ResolveConfirmation(assembly, factory))
         {
             ReceivePing = null;
-            Plugin.LogSource.LogWarning("Fika ping API changed. Ping confirmation is disabled.");
+            Plugin.LogSource?.LogWarning("Fika ping API changed. Ping confirmation is disabled.");
         }
         return true;
     }
@@ -103,7 +98,7 @@ internal sealed class FikaCompat
 
     internal static bool FreeCameraActive(GameWorld world)
     {
-        var camera = world.GetComponent(_cameraActive.DeclaringType);
+        var camera = world.GetComponent(Il2CppType.From(_cameraActive.DeclaringType));
         return camera != null && (bool)_cameraActive.GetValue(camera);
     }
 
@@ -150,7 +145,7 @@ internal sealed class FikaCompat
         return false;
     }
 
-    internal bool IsHumanPlayer(string profileId)
+    internal bool IsHumanPlayer(int raidId)
     {
         var players = GetPlayers();
         if (players == null)
@@ -159,7 +154,7 @@ internal sealed class FikaCompat
         for (int i = 0; i < players.Count; i++)
         {
             Player player = players[i];
-            if (player != null && player.ProfileId == profileId)
+            if (player != null && player.RaidId == raidId)
                 return true;
         }
         return false;

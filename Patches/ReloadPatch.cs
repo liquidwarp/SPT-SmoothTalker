@@ -1,7 +1,7 @@
 using System.Reflection;
 using Comfort.Common;
 using HarmonyLib;
-using SPT.Reflection.Patching;
+using SPTushonka.Reflection.Patching;
 using Reload = EFT.Player.FirearmController.BaseReloadOperation;
 
 namespace SmoothTalker.Patches;

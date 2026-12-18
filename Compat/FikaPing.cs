@@ -7,6 +7,8 @@ namespace SmoothTalker.Compat;
 
 internal static class FikaPing
 {
+    internal static System.Numerics.Vector3 ToNumerics(Vector3 point) => new(point.x, point.y, point.z);
+
     internal static bool BeforeSend(Player player, ref DateTime lastPingTime)
     {
         if (!Settings.Enabled.Value || !Settings.PingSuppressionEnabled.Value)
@@ -27,7 +29,7 @@ internal static class FikaPing
             if (!Physics.Raycast(SourceRay(player), out var hit, FikaCompat.PingRange, FikaCompat.PingMask))
                 return true;
 
-            if (!pings.HasNearby(hit.point, now) || !voice.TryConfirmPing())
+            if (!pings.HasNearby(ToNumerics(hit.point), now) || !voice.TryConfirmPing())
                 return true;
 
             lastPingTime = DateTime.Now;
@@ -42,7 +44,7 @@ internal static class FikaPing
 
     private static Ray SourceRay(Player player)
     {
-        if (player.HandsController is Player.FirearmController controller && controller.IsAiming)
+        if (player.HandsController is Player.FirearmController controller && controller != null && controller.IsAiming)
             return new Ray(controller.FireportPosition, controller.WeaponDirection);
 
         Transform camera = player.CameraPosition;

@@ -1,11 +1,12 @@
 using System;
 using System.Reflection;
 using EFT;
-using SPT.Reflection.Patching;
+using SPTushonka.Reflection.Patching;
 using UnityEngine;
 
 namespace SmoothTalker.Compat;
 
+[IgnoreAutoPatch]
 internal sealed class ReceivePingPatch : ModulePatch
 {
     protected override MethodBase GetTargetMethod() => FikaCompat.ReceivePing;
@@ -14,10 +15,11 @@ internal sealed class ReceivePingPatch : ModulePatch
     private static void Postfix(Vector3 location)
     {
         if (Settings.Enabled.Value && Settings.PingSuppressionEnabled.Value)
-            Voicelines.Local?.Fika?.Pings.Add(location, Time.time);
+            Voicelines.Local?.Fika?.Pings.Add(FikaPing.ToNumerics(location), Time.time);
     }
 }
 
+[IgnoreAutoPatch]
 internal sealed class PlayerPingPatch : ModulePatch
 {
     protected override MethodBase GetTargetMethod() => FikaCompat.PlayerPing;
@@ -27,10 +29,11 @@ internal sealed class PlayerPingPatch : ModulePatch
     private static void Postfix(object userObject)
     {
         if (userObject is Player target && target != null && !target.IsYourPlayer)
-            Voicelines.Local?.EnemySpotted(target.ProfileId);
+            Voicelines.Local?.EnemySpotted(target.RaidId);
     }
 }
 
+[IgnoreAutoPatch]
 internal sealed class ClientSendPingPatch : ModulePatch
 {
     protected override MethodBase GetTargetMethod() => FikaCompat.ClientSendPing;
@@ -40,6 +43,7 @@ internal sealed class ClientSendPingPatch : ModulePatch
         => FikaPing.BeforeSend(____player, ref ____lastPingTime);
 }
 
+[IgnoreAutoPatch]
 internal sealed class ServerSendPingPatch : ModulePatch
 {
     protected override MethodBase GetTargetMethod() => FikaCompat.ServerSendPing;
