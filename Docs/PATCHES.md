@@ -26,6 +26,8 @@
 
 [FikaCompat](../Compat/FikaCompat.cs) checks the optional API at startup. The player list is required for Fika integration. Spotting and confirmation each have their own compatibility check. If either check fails, the plugin logs a warning and skips the affected hooks. Solo sessions without Fika allocate no Fika state. Ping history is created on first use.
 
+With Fika installed, Enemy Spotted and Shot At stay silent until the human player list includes the local player and all entries have profile IDs. Missing target or shooter IDs also skip the callout. These checks run before either cooldown changes. A spotting exception is logged at debug level so Fika can finish sending the ping.
+
 | Target | Why this hook |
 | --- | --- |
 | [`PingFactory.ReceivePing` postfix](../Compat/PingPatches.cs) | Only incoming markers enter [ping history](../Compat/PingHistory.cs). Expired entries are removed on receipt and before checking an outgoing ping. |

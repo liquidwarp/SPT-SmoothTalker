@@ -26,11 +26,26 @@ public sealed class VoicelineTests
         Settings.Init(config);
         _now = 0;
         _spoken.Clear();
-        _voice = new VoicePlayback(() => _now, trigger =>
+        _voice = Playback(FikaCompat.Create());
+    }
+
+    private VoicePlayback Playback(FikaCompat fika)
+        => new(() => _now, trigger =>
         {
             _spoken.Add(trigger);
             return true;
-        });
+        }, fika);
+
+    private static Player Human(string id, bool local = false)
+    {
+        var player = (Player)RuntimeHelpers.GetUninitializedObject(typeof(Player));
+        // Unity's null check treats a zero cached pointer as destroyed. No native calls run here.
+        typeof(UnityEngine.Object).GetField("m_CachedPtr", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)
+            .SetValue(player, (IntPtr)1);
+        player.Profile = (Profile)RuntimeHelpers.GetUninitializedObject(typeof(Profile));
+        player.Profile.Id = id;
+        player.IsYourPlayer = local;
+        return player;
     }
 
     [Test]
@@ -180,8 +195,44 @@ public sealed class VoicelineTests
     }
 
     [Test]
+    public void MissingFikaRosterSilencesSpottingAndNearMisses()
+    {
+        var voice = Playback(new FikaCompat());
+        voice.EnemySpotted("unknown");
+        voice.ShotAt("unknown");
+        Assert.That(_spoken, Is.Empty);
+        Assert.That(voice.TryPlay(EPhraseTrigger.OnGrenade), Is.True);
+    }
+
+    [Test]
+    public void CalloutsResumeWhenTheRosterIsReadyWithoutSpendingCooldown()
+    {
+        var players = new List<Player>();
+        var voice = Playback(new FikaCompat(players));
+        voice.ShotAt("unknown");
+        players.Add(Human("teammate"));
+        voice.EnemySpotted("unknown");
+        players.Add(Human("local", local: true));
+        voice.EnemySpotted("teammate");
+        voice.ShotAt("teammate");
+        voice.EnemySpotted(null);
+        voice.ShotAt("");
+        players.Add(Human(null));
+        voice.EnemySpotted("bot");
+        voice.ShotAt("bot");
+        players.RemoveAt(players.Count - 1);
+        Assert.That(_spoken, Is.Empty);
+
+        voice.ShotAt("bot");
+        _now = 5;
+        voice.EnemySpotted("bot");
+        Assert.That(_spoken, Is.EqualTo(new[] { EPhraseTrigger.Spreadout, EPhraseTrigger.OnRepeatedContact }));
+    }
+
+    [Test]
     public void NearMissAndSpottingUseTheirOwnCombatRules()
     {
+        _voice = Playback(new FikaCompat([Human("local", local: true)]));
         _voice.MarkShotFired();
         Settings.CombatOnly.Value = false;
         _voice.ShotAt("bot");

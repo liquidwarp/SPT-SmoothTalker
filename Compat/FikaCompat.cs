@@ -12,6 +12,7 @@ internal sealed class FikaCompat
 {
     internal const string Guid = "com.fika.core";
 
+    private static bool _installed;
     private static MethodInfo _tryGetCoopHandler;
     private static PropertyInfo _humanPlayers;
     private static FieldInfo _rangeField;
@@ -27,7 +28,8 @@ internal sealed class FikaCompat
 
     internal static bool Init()
     {
-        if (!Chainloader.PluginInfos.ContainsKey(Guid))
+        _installed = Chainloader.PluginInfos.ContainsKey(Guid);
+        if (!_installed)
             return false;
 
         var handler = AccessTools.TypeByName("Fika.Core.Main.Components.CoopHandler");
@@ -107,9 +109,10 @@ internal sealed class FikaCompat
         return camera != null && (bool)_cameraActive.GetValue(camera);
     }
 
-    private FikaCompat() { }
+    internal FikaCompat(IReadOnlyList<Player> players = null) => _players = players;
 
-    internal static FikaCompat Create() => _tryGetCoopHandler == null ? null : new FikaCompat();
+    // A missing API on an installed Fika client must not look like a solo raid.
+    internal static FikaCompat Create() => _installed ? new FikaCompat() : null;
 
     private PingHistory _pings;
     internal PingHistory Pings => _pings ??= new PingHistory();
@@ -119,7 +122,7 @@ internal sealed class FikaCompat
 
     private IReadOnlyList<Player> GetPlayers()
     {
-        if (_players != null)
+        if (_players != null || _tryGetCoopHandler == null)
             return _players;
 
         try
@@ -150,18 +153,25 @@ internal sealed class FikaCompat
         return false;
     }
 
-    internal bool IsHumanPlayer(string profileId)
+    internal bool IsNonHumanPlayer(string profileId)
     {
+        if (string.IsNullOrEmpty(profileId))
+            return false;
+
         var players = GetPlayers();
         if (players == null)
             return false;
 
+        // Fika registers the local player in every raid, even when hosting alone.
+        bool hasLocalPlayer = false;
         for (int i = 0; i < players.Count; i++)
         {
             Player player = players[i];
-            if (player != null && player.ProfileId == profileId)
-                return true;
+            if (player == null || string.IsNullOrEmpty(player.Profile?.Id) || player.ProfileId == profileId)
+                return false;
+            if (player.IsYourPlayer)
+                hasLocalPlayer = true;
         }
-        return false;
+        return hasLocalPlayer;
     }
 }

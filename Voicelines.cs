@@ -1,5 +1,6 @@
 using Comfort.Common;
 using EFT;
+using SmoothTalker.Compat;
 using UnityEngine;
 
 namespace SmoothTalker;
@@ -35,7 +36,7 @@ internal static class Voicelines
             GameWorld.OnDispose += Clear;
 
         _player = player;
-        _local = new VoicePlayback(static () => Time.time, Speak);
+        _local = new VoicePlayback(static () => Time.time, Speak, FikaCompat.Create());
 
         // A delayed kill may resume after death or after the local player has changed.
         bool Speak(EPhraseTrigger trigger)

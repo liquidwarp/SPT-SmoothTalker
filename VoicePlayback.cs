@@ -6,13 +6,13 @@ using UnityEngine;
 namespace SmoothTalker;
 
 // One player's decisions. The game supplies the clock and the speaker.
-internal sealed class VoicePlayback(Func<float> clock, Func<EPhraseTrigger, bool> speak)
+internal sealed class VoicePlayback(Func<float> clock, Func<EPhraseTrigger, bool> speak, FikaCompat fika = null)
 {
     private float _lastShot = float.NegativeInfinity;
     private float _lastPlay = float.NegativeInfinity;
     private float _nextShotAt;
     private bool _killPending;
-    internal readonly FikaCompat Fika = FikaCompat.Create();
+    internal readonly FikaCompat Fika = fika;
 
     internal bool InCombat => clock() - _lastShot <= Settings.CombatTimeout.Value;
     private bool CombatAllowed => !Settings.CombatOnly.Value || InCombat;
@@ -66,7 +66,7 @@ internal sealed class VoicePlayback(Func<float> clock, Func<EPhraseTrigger, bool
 
     internal void ShotAt(string shooterId)
     {
-        if (!Settings.Enabled.Value || !Settings.ShotAtEnabled.Value || InCombat || Fika?.IsHumanPlayer(shooterId) == true)
+        if (!Settings.Enabled.Value || !Settings.ShotAtEnabled.Value || InCombat || Fika?.IsNonHumanPlayer(shooterId) == false)
             return;
 
         // Each eligible near miss restarts the quiet period, including suppressed ones.
@@ -80,7 +80,7 @@ internal sealed class VoicePlayback(Func<float> clock, Func<EPhraseTrigger, bool
     internal void EnemySpotted(string targetId)
     {
         if (!Settings.EnemySpottedEnabled.Value || (Settings.EnemySpottedOutOfCombatOnly.Value && InCombat)
-            || Fika?.IsHumanPlayer(targetId) == true)
+            || Fika?.IsNonHumanPlayer(targetId) != true)
             return;
 
         TryPlay(Settings.EnemySpottedTrigger.Value);

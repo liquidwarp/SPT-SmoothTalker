@@ -71,8 +71,16 @@ try {
         Write-Output 'SKIP  Fika is not installed'
         return
     }
-    $fika = [Reflection.Assembly]::LoadFrom($fikaPath)
     [BepInEx.Bootstrap.Chainloader]::PluginInfos.Add('com.fika.core', [BepInEx.PluginInfo]::new())
+    # Simulate an installed version whose player API cannot be resolved.
+    if ($init.Invoke($null, $null)) { throw 'Enabled hooks without the Fika API' }
+    $unavailable = $compat.GetMethod('Create', $flags).Invoke($null, $null)
+    if (!$unavailable -or $compat.GetMethod('IsNonHumanPlayer', $flags).Invoke($unavailable, @('unknown'))) {
+        throw 'Treated an unavailable Fika player list as a solo raid'
+    }
+    Write-Output 'PASS  Unavailable Fika player list blocks enemy callouts'
+
+    $fika = [Reflection.Assembly]::LoadFrom($fikaPath)
     if (!$init.Invoke($null, $null)) { throw 'Failed to detect Fika' }
     $stats = $fika.GetType('Fika.Core.Main.ClientClasses.ClientStatisticsManager', $true)
     if ($stats.GetMethod('OnEnemyKill').DeclaringType -ne [EFT.BaseStatisticsManager]) { throw 'Fika changed kill handling' }
