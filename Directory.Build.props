@@ -10,7 +10,7 @@
         <!-- Keep existing BepInEx settings and dependency references. -->
         <ModGuidPrefix>com.fiodor</ModGuidPrefix>
         <Version>1.4.0</Version>
-        <ClientSPTVersion>4.1.6</ClientSPTVersion>
+        <ClientSPTVersion>4.1.7</ClientSPTVersion>
         <Product>$(ModName)</Product>
         <RootNamespace>$(MSBuildProjectName)</RootNamespace>
         <AssemblyName>$(MSBuildProjectName)</AssemblyName>
