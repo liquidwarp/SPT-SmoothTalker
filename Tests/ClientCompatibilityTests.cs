@@ -87,8 +87,31 @@ public sealed class ClientCompatibilityTests
     }
 
     [Test]
-    public void MissingCoopHandlerDisablesFika()
-        => Assert.That(FikaCompat.Init(PluginAssembly), Is.False);
+    public void MissingCoopHandlerDisablesHooksWithoutFallingBackToSolo()
+    {
+        Assert.That(FikaCompat.Init(PluginAssembly), Is.False);
+        var fika = FikaCompat.Create();
+        Assert.That(fika, Is.Not.Null);
+        Assert.That(fika.IsNonHumanPlayer(42), Is.False);
+        Assert.That(fika.HasLivingTeammate(), Is.False);
+    }
+
+    [Test]
+    public void TutorialUsesSoloRulesOnlyForThatRaid()
+    {
+        // The real FikaBackendUtils static initializer requires the IL2CPP runtime.
+        Assert.That(FikaCompat.Init(typeof(Fika.Core.Main.Utils.FikaBackendUtils).Assembly), Is.False);
+        try
+        {
+            Fika.Core.Main.Utils.FikaBackendUtils.IsTutorial = true;
+            Assert.That(FikaCompat.Create(), Is.Null);
+        }
+        finally
+        {
+            Fika.Core.Main.Utils.FikaBackendUtils.IsTutorial = false;
+        }
+        Assert.That(FikaCompat.Create(), Is.Not.Null);
+    }
 
     [Test]
     public void InstalledFikaHooksBind()
@@ -99,6 +122,9 @@ public sealed class ClientCompatibilityTests
             Assert.Ignore("Fika is not installed.");
 
         var assembly = _context.LoadFromAssemblyPath(path);
+        var backend = assembly.GetType("Fika.Core.Main.Utils.FikaBackendUtils", true);
+        var tutorial = backend.GetProperty("IsTutorial", BindingFlags.Public | BindingFlags.Static);
+        Assert.That(tutorial?.GetGetMethod()?.ReturnType, Is.EqualTo(typeof(bool)));
         var stats = assembly.GetType("Fika.Core.Main.ClientClasses.ClientStatisticsManager", true);
         Assert.That(stats.GetMethod(nameof(BaseStatisticsManager.OnEnemyKill)).DeclaringType, Is.EqualTo(typeof(BaseStatisticsManager)));
         Assert.That(FikaCompat.Init(assembly), Is.True);

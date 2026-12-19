@@ -7,10 +7,12 @@ using UnityEngine;
 
 namespace SmoothTalker.Compat;
 
-internal sealed class FikaCompat
+internal class FikaCompat
 {
     internal const string Guid = "com.fika.core";
 
+    private static bool _installed;
+    private static Func<bool> _isTutorial;
     private static MethodInfo _tryGetCoopHandler;
     private static PropertyInfo _humanPlayers;
     private static FieldInfo _rangeField;
@@ -26,14 +28,21 @@ internal sealed class FikaCompat
 
     internal static bool Init(Assembly assembly)
     {
-        var handler = assembly.GetType("Fika.Core.Main.Components.CoopHandler");
+        // The loader found Fika. An unavailable player API must not look like a solo raid.
+        _installed = true;
+        var tutorial = assembly?.GetType("Fika.Core.Main.Utils.FikaBackendUtils")
+            ?.GetProperty("IsTutorial", BindingFlags.Public | BindingFlags.Static)?.GetGetMethod();
+        _isTutorial = tutorial?.ReturnType == typeof(bool) ? tutorial.CreateDelegate<Func<bool>>() : null;
+
+        var handler = assembly?.GetType("Fika.Core.Main.Components.CoopHandler");
         var lookup = handler?.GetMethod("TryGetCoopHandler", BindingFlags.Public | BindingFlags.Static,
             null, [handler.MakeByRefType()], null);
         var humans = handler?.GetProperty("HumanPlayers", BindingFlags.Public | BindingFlags.Instance);
         if (lookup?.ReturnType != typeof(bool) || !lookup.GetParameters()[0].IsOut
             || humans?.GetMethod == null || !typeof(IReadOnlyList<Player>).IsAssignableFrom(humans.PropertyType))
         {
-            Plugin.LogSource?.LogWarning("Fika player list unavailable. Fika integration is disabled.");
+            _tryGetCoopHandler = null;
+            Plugin.LogSource?.LogWarning("Fika player list unavailable. Ping hooks and co-op Shot At are disabled.");
             return false;
         }
 
@@ -102,9 +111,25 @@ internal sealed class FikaCompat
         return camera != null && (bool)_cameraActive.GetValue(camera);
     }
 
-    private FikaCompat() { }
+    protected FikaCompat() { }
 
-    internal static FikaCompat Create() => _tryGetCoopHandler == null ? null : new FikaCompat();
+    internal static FikaCompat Create()
+    {
+        if (!_installed)
+            return null;
+
+        // Fika runs the tutorial as a solo EFT raid. Check once per player binding.
+        try
+        {
+            if (_isTutorial?.Invoke() == true)
+                return null;
+        }
+        catch (Exception ex)
+        {
+            Plugin.LogSource?.LogDebug($"Could not check Fika tutorial status ({ex.GetType().Name}).");
+        }
+        return new FikaCompat();
+    }
 
     private PingHistory _pings;
     internal PingHistory Pings => _pings ??= new PingHistory();
@@ -114,7 +139,7 @@ internal sealed class FikaCompat
 
     private IReadOnlyList<Player> GetPlayers()
     {
-        if (_players != null)
+        if (_players != null || _tryGetCoopHandler == null)
             return _players;
 
         try
@@ -125,7 +150,7 @@ internal sealed class FikaCompat
         }
         catch (Exception ex)
         {
-            Plugin.LogSource.LogDebug($"Could not read Fika players ({ex.GetType().Name}).");
+            Plugin.LogSource?.LogDebug($"Could not read Fika players ({ex.GetType().Name}).");
         }
         return _players;
     }
@@ -145,18 +170,30 @@ internal sealed class FikaCompat
         return false;
     }
 
-    internal bool IsHumanPlayer(int raidId)
+    protected virtual int HumanCount => GetPlayers()?.Count ?? 0;
+
+    protected virtual (int RaidId, bool IsLocal) HumanAt(int index)
     {
-        var players = GetPlayers();
-        if (players == null)
+        Player player = _players[index];
+        return player == null ? default : (player.RaidId, player.IsYourPlayer);
+    }
+
+    internal bool IsNonHumanPlayer(int raidId)
+    {
+        if (raidId == 0)
             return false;
 
-        for (int i = 0; i < players.Count; i++)
+        // Fika registers the local player even when hosting alone.
+        bool hasLocalPlayer = false;
+        int count = HumanCount;
+        for (int i = 0; i < count; i++)
         {
-            Player player = players[i];
-            if (player != null && player.RaidId == raidId)
-                return true;
+            var human = HumanAt(i);
+            if (human.RaidId == 0 || human.RaidId == raidId)
+                return false;
+            if (human.IsLocal)
+                hasLocalPlayer = true;
         }
-        return false;
+        return hasLocalPlayer;
     }
 }

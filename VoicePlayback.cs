@@ -67,7 +67,7 @@ internal sealed class VoicePlayback(Func<float> clock, Func<EPhraseTrigger, bool
 
     internal void ShotAt(int shooterId)
     {
-        if (!Settings.Enabled.Value || !Settings.ShotAtEnabled.Value || InCombat || Fika?.IsHumanPlayer(shooterId) == true)
+        if (!Settings.Enabled.Value || !Settings.ShotAtEnabled.Value || InCombat || Fika?.IsNonHumanPlayer(shooterId) == false)
             return;
 
         // Each eligible near miss restarts the quiet period, including suppressed ones.
@@ -81,7 +81,7 @@ internal sealed class VoicePlayback(Func<float> clock, Func<EPhraseTrigger, bool
     internal void EnemySpotted(int targetId)
     {
         if (!Settings.EnemySpottedEnabled.Value || (Settings.EnemySpottedOutOfCombatOnly.Value && InCombat)
-            || Fika?.IsHumanPlayer(targetId) == true)
+            || Fika?.IsNonHumanPlayer(targetId) != true)
             return;
 
         TryPlay(Settings.EnemySpottedTrigger.Value);

@@ -29,6 +29,12 @@
 
 [FikaCompat](../Compat/FikaCompat.cs) checks the optional API at startup. The player list is required for Fika integration. Spotting and confirmation each have their own compatibility check. If either check fails, the plugin logs a warning and skips the affected hooks. Solo sessions without Fika allocate no Fika state. Ping history is created on first use.
 
+Fika leaves the tutorial (`Sandbox_start`) to EFT. When binding the local player, SmoothTalker reads Fika's public `FikaBackendUtils.IsTutorial` property. A confirmed tutorial uses the same solo rules as a client without Fika, so Shot At works without a co-op roster. If the property is missing or the read fails, the co-op checks stay in effect.
+
+In co-op, Enemy Spotted and Shot At stay silent if the player API is unavailable, the human list lacks the local player, or any entry is missing or has a zero raid ID. Both callouts also skip zero IDs and known humans before either cooldown changes.
+
+Both Fika senders transmit the ping after `PlayerPing.Initialize` returns. The spotting postfix catches and logs callout failures at debug level so the sender can finish.
+
 | Target | Why this hook |
 | --- | --- |
 | [`PingFactory.ReceivePing` postfix](../Compat/PingPatches.cs) | Only incoming markers enter [ping history](../Compat/PingHistory.cs). Expired entries are removed on receipt and before checking an outgoing ping. |

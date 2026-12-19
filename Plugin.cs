@@ -21,7 +21,7 @@ public sealed class Plugin : BasePlugin
         new PatchManager(this, autoPatch: true).EnablePatches();
 
         if (!IL2CPPChainloader.Instance.Plugins.TryGetValue(FikaCompat.Guid, out var fika)
-            || fika.Instance == null || !FikaCompat.Init(fika.Instance.GetType().Assembly))
+            || !FikaCompat.Init(fika.Instance?.GetType().Assembly))
             return;
 
         if (FikaCompat.PlayerPing != null)

@@ -28,9 +28,17 @@ internal sealed class PlayerPingPatch : ModulePatch
     [PatchPostfix]
     private static void Postfix(object userObject)
     {
-        if (Settings.Enabled.Value && Settings.EnemySpottedEnabled.Value
-            && userObject is Player target && target != null && !target.IsYourPlayer)
-            Voicelines.Local?.EnemySpotted(target.RaidId);
+        // Fika sends the packet after Initialize returns. A failed callout must not abort the ping.
+        try
+        {
+            if (Settings.Enabled.Value && Settings.EnemySpottedEnabled.Value
+                && userObject is Player target && target != null && !target.IsYourPlayer)
+                Voicelines.Local?.EnemySpotted(target.RaidId);
+        }
+        catch (Exception ex)
+        {
+            Plugin.LogSource?.LogDebug($"Could not announce spotted enemy ({ex.GetType().Name}).");
+        }
     }
 }
 

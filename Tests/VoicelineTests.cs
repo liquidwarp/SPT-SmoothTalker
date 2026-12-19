@@ -24,11 +24,21 @@ public sealed class VoicelineTests
         Settings.Init(config);
         _now = 0;
         _spoken.Clear();
-        _voice = new VoicePlayback(() => _now, trigger =>
+        _voice = Playback(null);
+    }
+
+    private VoicePlayback Playback(FikaCompat fika)
+        => new(() => _now, trigger =>
         {
             _spoken.Add(trigger);
             return true;
-        }, seconds => seconds);
+        }, seconds => seconds, fika);
+
+    private sealed class TestFika : FikaCompat
+    {
+        internal readonly List<(int RaidId, bool IsLocal)> Humans = [];
+        protected override int HumanCount => Humans.Count;
+        protected override (int RaidId, bool IsLocal) HumanAt(int index) => Humans[index];
     }
 
     [Test]
@@ -211,8 +221,47 @@ public sealed class VoicelineTests
     }
 
     [Test]
+    public void SoloAllowsNearMissesButCannotSpotViaFika()
+    {
+        _voice.EnemySpotted(42);
+        _voice.ShotAt(42);
+        Assert.That(_spoken, Is.EqualTo(new[] { EPhraseTrigger.Spreadout }));
+    }
+
+    [Test]
+    public void UncertainAndFriendlyCalloutsSpendNeitherCooldown()
+    {
+        var fika = new TestFika();
+        var voice = Playback(fika);
+
+        void CheckSilent(int raidId)
+        {
+            voice.EnemySpotted(raidId);
+            voice.ShotAt(raidId);
+            Assert.That(_spoken, Is.Empty);
+        }
+
+        CheckSilent(42);
+        fika.Humans.Add((2, false));
+        CheckSilent(42);
+        fika.Humans.Add((1, true));
+        CheckSilent(1);
+        CheckSilent(2);
+        CheckSilent(0);
+        fika.Humans.Add(default);
+        CheckSilent(42);
+
+        fika.Humans.RemoveAt(2);
+        voice.ShotAt(42);
+        _now = 5;
+        voice.EnemySpotted(42);
+        Assert.That(_spoken, Is.EqualTo(new[] { EPhraseTrigger.Spreadout, EPhraseTrigger.OnRepeatedContact }));
+    }
+
+    [Test]
     public void NearMissAndSpottingUseTheirOwnCombatRules()
     {
+        _voice = Playback(new TestFika { Humans = { (1, true) } });
         _voice.MarkShotFired();
         Settings.CombatOnly.Value = false;
         _voice.ShotAt(42);
