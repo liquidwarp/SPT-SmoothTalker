@@ -11,6 +11,7 @@ internal static class Voicelines
     private static readonly Il2CppSystem.Nullable<int> Importance = 200;
     private static Player _player;
     private static VoicePlayback _local;
+    private static KillTimer _timer;
 
     private static Player MainPlayer
     {
@@ -22,6 +23,22 @@ internal static class Voicelines
     }
 
     internal static VoicePlayback Local => For(MainPlayer);
+
+    internal static void Kill(Player player, EPhraseTrigger trigger)
+    {
+        if (For(player)?.Kill(trigger) != true)
+            return;
+
+        // The default zero delay never adds a component. Subsequent delays reuse it.
+        if (_timer == null)
+            _timer = player.gameObject.AddComponent<KillTimer>();
+        else
+            _timer.enabled = true;
+
+        // An already inactive object cannot deliver OnDisable for this request.
+        if (_timer == null || !_timer.isActiveAndEnabled)
+            _local.CancelKill();
+    }
 
     internal static VoicePlayback For(Player player)
     {
@@ -42,10 +59,11 @@ internal static class Voicelines
     {
         if (_local == null)
             GameWorld.OnDispose += Clear;
+        else
+            Clear();
 
         _player = player;
-        _local = new VoicePlayback(static () => Time.time, Speak, static seconds => new WaitForSeconds(seconds),
-            FikaCompat.Create());
+        _local = new VoicePlayback(static () => Time.time, Speak, FikaCompat.Create());
 
         // A delayed kill may resume after death or after the local player has changed.
         bool Speak(EPhraseTrigger trigger)
@@ -56,7 +74,27 @@ internal static class Voicelines
 
     private static void Clear()
     {
+        if (_timer != null)
+            _timer.enabled = false;
+        _timer = null;
         _player = null;
         _local = null;
+    }
+
+    // Injected components reuse their original managed instance. Check it directly
+    // so a previous player's timer cannot consume or cancel the new player's call.
+    private sealed class KillTimer(System.IntPtr pointer) : MonoBehaviour(pointer)
+    {
+        private void LateUpdate()
+        {
+            if (!object.ReferenceEquals(this, _timer) || !_local.TickKill(Time.time))
+                enabled = false;
+        }
+
+        private void OnDisable()
+        {
+            if (object.ReferenceEquals(this, _timer))
+                _local.CancelKill();
+        }
     }
 }

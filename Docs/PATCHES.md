@@ -21,6 +21,7 @@
 
 - Shots fired while the master toggle is off do not start or extend the combat window.
 - Combat Only applies to reloads, dry fire and credited kills. Kill Delay can exceed Combat Timeout. One delayed call can wait at a time. Playback checks the player again, including whether the same player is still alive.
+- Zero delay plays immediately. The first delayed kill adds a reusable timer to the local player’s GameObject. While waiting, it checks the scaled `Time.time` deadline in `LateUpdate`. Deactivating the object, switching players or disposing the world cancels playback.
 - The shared cooldown starts when EFT accepts a line. An unavailable voice bank, a busy speaker or a trigger set to `None` does not spend it.
 - Shot At only runs outside combat. Each eligible near miss restarts its separate quiet period, even during cooldown.
 - PMC Kill Voice covers USEC, BEAR and Raiders (`pmcBot`). Unrecognized roles use Other Kill Voice.
@@ -45,12 +46,12 @@ Both Fika senders transmit the ping after `PlayerPing.Initialize` returns. The s
 
 ## Verification
 
-Run `./build.ps1 -Test` with the desired `-SPTPath`. [NUnit](../Tests/VoicelineTests.cs) drives the production playback methods and delayed-kill coroutine with a controlled clock and a simulated speaker. The [compatibility tests](../Tests/ClientCompatibilityTests.cs) resolve all eight EFT targets against the installed wrappers, check for native method pointer fields and verify the hook arguments. They also check optional registration and validate Fika when `Fika.Core.dll` is installed. These tests run without launching Unity or installing the plugin.
+Run `./build.ps1 -Test`. [Playback tests](../Tests/VoicelineTests.cs) use a controlled clock and simulated speaker to check cancellation, rescheduling and managed allocations across 1,000 warmed delayed calls. [Compatibility tests](../Tests/ClientCompatibilityTests.cs) check the timer constructor, native bindings for all eight EFT targets, optional registration and Fika signatures when `Fika.Core.dll` is installed.
 
 In a raid, verify these cases with the shared cooldown at zero so it cannot hide duplicate calls.
 
 1. Fire before testing reloads or turn off Combat Only. Try a blocked reload, a quick reload and a loose-round reload. Cancel a prepared grenade, then throw high and low. Expect one call per completed throw or started reload.
-2. Set Kill Delay above Combat Timeout. Kill once in combat, then wait without firing. Repeat and die before playback. Only the first case should speak.
+2. Set Kill Delay above Combat Timeout. Kill once in combat, then wait without firing. Repeat after playback to verify timer reuse. Die or extract during another delay and check for silence, including at the next deployment.
 3. With a Fika host and a joining client, mark a bot and a teammate. Confirm a marker inside its radius and repeat after expiry. A successful confirmation should produce one line and no new marker. Disable the mod or select `None` and verify the marker goes through.
 4. Outside combat, check for one Shot At call on a nearby miss. Self shots, body hits, grenade fragments and shots from teammates should stay silent.
 5. Check that the other client hears the line. Extract and start another raid to verify fresh cooldowns and marker history.

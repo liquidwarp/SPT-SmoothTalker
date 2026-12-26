@@ -16,10 +16,7 @@ internal sealed class OnKillPatch : ModulePatch
         if (!Settings.Enabled.Value)
             return;
 
-        Player player = __instance.Player;
-        var delayed = Voicelines.For(player)?.Kill(TriggerFor(role));
-        if (delayed != null)
-            player.StartCoroutine(delayed);
+        Voicelines.Kill(__instance.Player, TriggerFor(role));
     }
 
     internal static EPhraseTrigger TriggerFor(WildSpawnType role) => role switch

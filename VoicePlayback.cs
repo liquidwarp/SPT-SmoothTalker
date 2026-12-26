@@ -1,17 +1,16 @@
 using System;
-using System.Collections;
 using SmoothTalker.Compat;
 
 namespace SmoothTalker;
 
-// Keep Unity time, speech and coroutine waits at the game boundary.
-internal sealed class VoicePlayback(Func<float> clock, Func<EPhraseTrigger, bool> speak,
-    Func<float, object> wait, FikaCompat fika = null)
+// Keep Unity time and speech at the game boundary.
+internal sealed class VoicePlayback(Func<float> clock, Func<EPhraseTrigger, bool> speak, FikaCompat fika = null)
 {
     private float _lastShot = float.NegativeInfinity;
     private float _lastPlay = float.NegativeInfinity;
     private float _nextShotAt;
-    private bool _killPending;
+    private EPhraseTrigger _pendingKill = EPhraseTrigger.None;
+    private float _killAt;
     internal readonly FikaCompat Fika = fika;
 
     internal bool InCombat => clock() - _lastShot <= Settings.CombatTimeout.Value;
@@ -40,29 +39,39 @@ internal sealed class VoicePlayback(Func<float> clock, Func<EPhraseTrigger, bool
            && (!Settings.MultiplayerOnly.Value || Fika?.HasLivingTeammate() == true)
            && speak(trigger);
 
-    // Only delayed kills need a coroutine. Check combat once, when the kill is credited.
-    internal IEnumerator Kill(EPhraseTrigger trigger)
+    // Only a newly scheduled line needs the timer. Check combat once, at credit.
+    internal bool Kill(EPhraseTrigger trigger)
     {
-        if (_killPending || !Settings.Enabled.Value || trigger == EPhraseTrigger.None || !CombatAllowed)
-            return null;
+        if (_pendingKill != EPhraseTrigger.None || !Settings.Enabled.Value || trigger == EPhraseTrigger.None || !CombatAllowed)
+            return false;
 
         float delay = Settings.KillDelay.Value;
         if (delay > 0f)
         {
-            _killPending = true;
-            return DelayedKill(trigger, delay);
+            _killAt = clock() + delay;
+            _pendingKill = trigger;
+            return true;
         }
 
         TryPlay(trigger);
-        return null;
+        return false;
     }
 
-    private IEnumerator DelayedKill(EPhraseTrigger trigger, float delay)
+    internal void CancelKill() => _pendingKill = EPhraseTrigger.None;
+
+    // Keep ticking only while a line is pending. Time is scaled like WaitForSeconds.
+    internal bool TickKill(float now)
     {
-        yield return wait(delay);
-        _killPending = false;
+        if (_pendingKill == EPhraseTrigger.None)
+            return false;
+        if (now < _killAt)
+            return true;
+
+        var trigger = _pendingKill;
+        CancelKill();
         if (Settings.Enabled.Value)
             TryPlay(trigger);
+        return _pendingKill != EPhraseTrigger.None;
     }
 
     internal void ShotAt(int shooterId)

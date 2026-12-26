@@ -61,6 +61,14 @@ public sealed class ClientCompatibilityTests
     }
 
     [Test]
+    public void KillTimerCanBeConstructedForAnInjectedComponent()
+    {
+        var timer = typeof(Voicelines).GetNestedType("KillTimer", BindingFlags.NonPublic);
+        Assert.That(timer.BaseType, Is.EqualTo(typeof(UnityEngine.MonoBehaviour)));
+        Assert.That(timer.GetConstructor([typeof(IntPtr)]), Is.Not.Null);
+    }
+
+    [Test]
     public void OnlyGamePatchesAreAutomatic()
     {
         Assert.That(PluginAssembly.GetReferencedAssemblies().Any(a => a.Name.StartsWith("Fika")), Is.False);

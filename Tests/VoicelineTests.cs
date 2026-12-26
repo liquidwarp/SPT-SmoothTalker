@@ -32,7 +32,7 @@ public sealed class VoicelineTests
         {
             _spoken.Add(trigger);
             return true;
-        }, seconds => seconds, fika);
+        }, fika);
 
     private sealed class TestFika : FikaCompat
     {
@@ -89,15 +89,18 @@ public sealed class VoicelineTests
     {
         Settings.KillDelay.Value = 6;
         _voice.MarkShotFired();
-        var pending = _voice.Kill(EPhraseTrigger.EnemyDown);
-        Assert.That(pending.MoveNext(), Is.True);
-        Assert.That(pending.Current, Is.EqualTo(6f));
-        Assert.That(_voice.Kill(EPhraseTrigger.ScavDown), Is.Null);
+        Assert.That(_voice.Kill(EPhraseTrigger.EnemyDown), Is.True);
+        Settings.KillDelay.Value = 0;
+        Assert.That(_voice.Kill(EPhraseTrigger.ScavDown), Is.False);
+        Assert.That(_voice.TickKill(_now), Is.True);
+        _now = 5.99f;
+        Assert.That(_voice.TickKill(_now), Is.True);
         Assert.That(_spoken, Is.Empty);
 
         _now = 6;
         Assert.That(_voice.InCombat, Is.False);
-        Assert.That(pending.MoveNext(), Is.False);
+        Assert.That(_voice.TickKill(_now), Is.False);
+        Assert.That(_voice.TickKill(_now), Is.False);
         Assert.That(_spoken, Is.EqualTo(new[] { EPhraseTrigger.EnemyDown }));
     }
 
@@ -107,12 +110,11 @@ public sealed class VoicelineTests
         Settings.KillDelay.Value = 6;
         _voice.MarkShotFired();
         _voice.TryPlay(EPhraseTrigger.OnGrenade);
-        var pending = _voice.Kill(EPhraseTrigger.EnemyDown);
-        Assert.That(pending.MoveNext(), Is.True);
+        Assert.That(_voice.Kill(EPhraseTrigger.EnemyDown), Is.True);
         _now = 5;
         Assert.That(_voice.TryPlay(EPhraseTrigger.Spreadout), Is.True);
         _now = 6;
-        Assert.That(pending.MoveNext(), Is.False);
+        Assert.That(_voice.TickKill(_now), Is.False);
         Assert.That(_spoken, Is.EqualTo(new[] { EPhraseTrigger.OnGrenade, EPhraseTrigger.Spreadout }));
     }
 
@@ -127,28 +129,68 @@ public sealed class VoicelineTests
         {
             _spoken.Add(trigger);
             return true;
-        }, seconds => seconds);
+        });
         Settings.KillDelay.Value = 1;
         _voice.MarkShotFired();
-        var pending = _voice.Kill(EPhraseTrigger.EnemyDown);
-        Assert.That(pending.MoveNext(), Is.True);
+        Assert.That(_voice.Kill(EPhraseTrigger.EnemyDown), Is.True);
         Settings.Enabled.Value = false;
         _now = 1;
-        Assert.That(pending.MoveNext(), Is.False);
+        Assert.That(_voice.TickKill(_now), Is.False);
         Assert.That(_spoken, Is.Empty);
         Settings.Enabled.Value = true;
         Settings.KillDelay.Value = 0;
-        Assert.That(_voice.Kill(EPhraseTrigger.ScavDown), Is.Null);
+        Assert.That(_voice.Kill(EPhraseTrigger.ScavDown), Is.False);
         Assert.That(_spoken, Is.EqualTo(new[] { EPhraseTrigger.ScavDown }));
+    }
+
+    [Test]
+    public void CancellationReleasesTheSlotAndReschedulingUsesANewDeadline()
+    {
+        Settings.KillDelay.Value = 3;
+        _voice.MarkShotFired();
+        Assert.That(_voice.Kill(EPhraseTrigger.EnemyDown), Is.True);
+        _voice.CancelKill();
+        _now = 1;
+        Assert.That(_voice.TickKill(_now), Is.False);
+        Assert.That(_voice.Kill(EPhraseTrigger.ScavDown), Is.True);
+        _now = 3;
+        Assert.That(_voice.TickKill(_now), Is.True);
+        _now = 4.1f;
+        Assert.That(_voice.TickKill(_now), Is.False);
+        Assert.That(_spoken, Is.EqualTo(new[] { EPhraseTrigger.ScavDown }));
+    }
+
+    [Test]
+    public void RepeatedDelayedKillsReuseManagedState()
+    {
+        Settings.KillDelay.Value = 1;
+        Settings.CombatOnly.Value = false;
+        Settings.Cooldown.Value = 0;
+        int played = 0;
+        var voice = new VoicePlayback(() => _now, _ => { played++; return true; });
+        void Cycle()
+        {
+            voice.Kill(EPhraseTrigger.EnemyDown);
+            voice.TickKill(_now);
+            voice.TickKill(++_now);
+        }
+
+        Cycle();
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        for (int i = 0; i < 1000; i++)
+            Cycle();
+        long bytes = GC.GetAllocatedBytesForCurrentThread() - before;
+        Assert.That(played, Is.EqualTo(1001));
+        Assert.That(bytes, Is.Zero);
     }
 
     [Test]
     public void UnqualifiedKillCannotBeRescuedByALaterShot()
     {
         Settings.KillDelay.Value = 5;
-        Assert.That(_voice.Kill(EPhraseTrigger.ScavDown), Is.Null);
+        Assert.That(_voice.Kill(EPhraseTrigger.ScavDown), Is.False);
         _voice.MarkShotFired();
-        Assert.That(_voice.Kill(EPhraseTrigger.None), Is.Null);
+        Assert.That(_voice.Kill(EPhraseTrigger.None), Is.False);
         Assert.That(_spoken, Is.Empty);
     }
 
@@ -168,7 +210,7 @@ public sealed class VoicelineTests
     [Test]
     public void RejectedLinesSpendNoCooldownAndCannotReplaceAPing()
     {
-        var voice = new VoicePlayback(() => _now, trigger => trigger == EPhraseTrigger.OnGrenade, seconds => seconds);
+        var voice = new VoicePlayback(() => _now, trigger => trigger == EPhraseTrigger.OnGrenade);
         Assert.That(voice.TryPlay(EPhraseTrigger.OnWeaponReload), Is.False);
         Assert.That(voice.TryConfirmPing(), Is.False);
         Assert.That(voice.TryPlay(EPhraseTrigger.OnGrenade), Is.True);
